@@ -5,6 +5,12 @@ const Mission := preload("res://core/mission_eval.gd")
 const Dispatch := preload("res://ui/dispatch.gd")
 const DEPOT_MANIFEST := "res://data/campaign/depot.json"
 const RELIEF_MANIFEST := "res://data/depot_relief/manifest.json"
+const CANALS_MANIFEST := "res://data/canals_trial/manifest.json"
+const SUITES := {
+	"depot":[DEPOT_MANIFEST],
+	"depot-relief":[DEPOT_MANIFEST, RELIEF_MANIFEST],
+	"depot-relief-canals":[DEPOT_MANIFEST, RELIEF_MANIFEST, CANALS_MANIFEST],
+}
 const SHORTAGE_CAUSES := ["switch","outage","capacity","supply"]
 const BEAM := 10
 const FALLBACK_BEAM := 64
@@ -23,39 +29,18 @@ func _initialize() -> void:
 
 func _exercise() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 2 or not args[0].is_valid_int() or not args[1] in ["depot","depot-relief"]:
-		printerr("Expected an integer seed and one of depot/depot-relief after --")
+	if args.size() != 2 or not args[0].is_valid_int() or not SUITES.has(args[1]):
+		printerr("Expected an integer seed and one of ", SUITES.keys(), " after --")
 		menu.free()
 		quit(2)
 		return
 	var base_seed := int(args[0])
 	var suite := args[1]
-	var chapter_paths := [DEPOT_MANIFEST] if suite == "depot" else [DEPOT_MANIFEST, RELIEF_MANIFEST]
+	var chapter_paths: Array = SUITES[suite]
 	var profiles := ["novice","intermediate","expert"]
-	if suite == "depot-relief": profiles.append("novice_pair")
+	if chapter_paths.size() > 1: profiles.append("novice_pair")
 	var report := {"schema":2,"suite":suite,"seed":base_seed,"manifest_sha256":{},"missions":{},"profiles":{},"human_active_seconds":null}
-	var chapters := []
-	var seen := {}
-	for path: String in chapter_paths:
-		var manifest = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if typeof(manifest) != TYPE_DICTIONARY or typeof(manifest.get("scenarios")) != TYPE_ARRAY or manifest.scenarios.is_empty():
-			fail("Invalid campaign manifest: " + path)
-			break
-		var rows := []
-		for id in manifest.scenarios:
-			if typeof(id) != TYPE_STRING or seen.has(id) or id != id.get_file():
-				fail("Invalid or repeated mission id: " + str(id))
-				break
-			var mission_path := path.get_base_dir().path_join(id + ".json")
-			var spec = JSON.parse_string(FileAccess.get_file_as_string(mission_path))
-			if typeof(spec) != TYPE_DICTIONARY or spec.get("id") != id or Grid.build_state(spec).is_empty():
-				fail("Invalid scenario: " + mission_path)
-				break
-			seen[id] = true
-			report.missions[id] = FileAccess.get_sha256(mission_path)
-			rows.append(spec)
-		chapters.append({"id":manifest.id,"missions":rows})
-		report.manifest_sha256[manifest.id] = FileAccess.get_sha256(path)
+	var chapters := load_chapters(chapter_paths, report)
 	for profile: String in profiles:
 		if broken: break
 		# Later contracts are also probed if blocked. They are never counted as
@@ -94,6 +79,47 @@ func _exercise() -> void:
 		return
 	print("DEPOT_BOTS ",JSON.stringify(report))
 	quit()
+
+## Accept an explicit ordered chapter list. Variant campaigns belong in
+## separate suites; never autodiscover/sort files or merge duplicate IDs.
+func load_chapters(paths: Array,report: Dictionary) -> Array:
+	var chapters := []
+	var seen_mission_ids := {}
+	for path: String in paths:
+		var manifest = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if typeof(manifest) != TYPE_DICTIONARY or manifest.get("schema_version") != 1 or typeof(manifest.get("scenarios")) != TYPE_ARRAY or manifest.scenarios.is_empty():
+			fail("Invalid campaign manifest: " + path)
+			return []
+		var chapter_id = manifest.get("id")
+		if not valid_route_id(chapter_id) or report.manifest_sha256.has(chapter_id):
+			fail("Invalid or repeated chapter id: " + str(chapter_id))
+			return []
+		var rows := []
+		for id in manifest.scenarios:
+			if not valid_route_id(id) or seen_mission_ids.has(id):
+				fail("Invalid or repeated mission id: " + str(id))
+				return []
+			var mission_path := path.get_base_dir().path_join(id + ".json")
+			var spec = JSON.parse_string(FileAccess.get_file_as_string(mission_path))
+			if typeof(spec) != TYPE_DICTIONARY or spec.get("id") != id or Grid.build_state(spec).is_empty():
+				fail("Invalid scenario: " + mission_path)
+				return []
+			var initialized := Mission.evaluate(spec,[])
+			if initialized.status != "active":
+				fail("Invalid objectives: " + mission_path + " " + initialized.reason)
+				return []
+			seen_mission_ids[id] = true
+			report.missions[id] = FileAccess.get_sha256(mission_path)
+			rows.append(spec)
+		chapters.append({"id":chapter_id,"missions":rows})
+		report.manifest_sha256[chapter_id] = FileAccess.get_sha256(path)
+	return chapters
+
+func valid_route_id(id) -> bool:
+	if typeof(id) != TYPE_STRING or id.is_empty(): return false
+	for c: String in id:
+		if c not in "abcdefghijklmnopqrstuvwxyz0123456789_": return false
+	return true
 
 func permute(a: Array,rng: RandomNumberGenerator) -> void:
 	for i in range(a.size()-1,0,-1):

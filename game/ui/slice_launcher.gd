@@ -2,19 +2,22 @@ extends Control
 ## Public entry point: saved Depot chain and independent diagnostic contracts.
 
 const Screen := preload("res://ui/dispatch.tscn")
-const DispatchStyle := preload("res://ui/dispatch.gd")
+const NightShift := preload("res://art/night_shift.gd")
 const CORE_PATH := "res://core/grid_sim.gd"
 const MISSION_PATH := "res://core/mission_eval.gd"
 const CAMPAIGN_MODEL_PATH := "res://core/campaign_save.gd"
-const CAMPAIGN_DIRECTORY := "res://data/campaign"
 const DEPOT := "depot_v1"
 const RELIEF := "depot_relief_v1"
-# Append new chapters without editing deployed manifest bytes or slot identity.
+const CANALS := "canals_v1"
+# Insert new descriptors after their prerequisite for catalog order.
+# Later chapters amend the route, not a deployed manifest or its save hash.
 const CHAPTERS := {
-	DEPOT: {"name":"Депо", "manifest":"depot.json",
-		"ids":["depot_reserve","depot_priority","depot_section","depot_final"]},
-	RELIEF: {"name":"Дежурная бригада", "manifest":"manifest.json",
-		"ids":["relief_signal","relief_lab","relief_pump"]},
+	DEPOT: {"name":"Депо", "directory":"res://data/campaign", "manifest":"depot.json",
+		"slot":"user://contour_campaign.json", "after":"", "count":4, "finish":"Депо завершено"},
+	RELIEF: {"name":"Дежурная бригада", "directory":"res://data/depot_relief", "manifest":"manifest.json",
+		"slot":"user://contour_depot_relief.json", "after":DEPOT, "count":3, "finish":"Задания бригады выполнены"},
+	CANALS: {"name":"Каналы", "directory":"res://data/canals_trial", "manifest":"manifest.json",
+		"slot":"user://contour_canals.json", "after":RELIEF, "count":1, "finish":"Контракт в Каналах выполнен"},
 }
 const STATUS := "Диагностический прототип, не часовой срез"
 const CATALOG := [
@@ -25,13 +28,13 @@ const CATALOG := [
 	{"id":"isolation_a","family":"Депо · Две бригады","variant":"A"},
 	{"id":"isolation_b","family":"Депо · Две бригады","variant":"B"},
 ]
-const BG := DispatchStyle.BG
-const SURFACE := DispatchStyle.SURFACE
-const INK := DispatchStyle.INK
-const DIM := DispatchStyle.DIM
-const MINT := DispatchStyle.MINT
-const GOLD := DispatchStyle.GOLD
-const BORDER := DispatchStyle.BORDER
+const BG := NightShift.BG
+const SURFACE := NightShift.SURFACE
+const INK := NightShift.INK
+const DIM := NightShift.DIM
+const MINT := NightShift.MINT
+const GOLD := NightShift.GOLD
+const BORDER := NightShift.BORDER
 
 # Default path is intentionally fixed in the release scene; tests can supply a
 # temporary directory without editing installed contracts.
@@ -57,14 +60,34 @@ var campaign_mode := false
 var campaign_fault := ""
 var session_stale := false
 var campaign_warning := ""
-# An alternate flat user:// slot can be selected before entering a scene.
-var campaign_save_path := "user://contour_campaign.json"
-var relief_save_path := "user://contour_depot_relief.json"
-var relief_directory := "res://data/depot_relief"
+# Tests may override paths before _ready. Production paths remain explicit
+# in the descriptor and never come from save bytes.
+var chapter_slot_overrides := {}
+var chapter_directory_overrides := {}
+var campaign_save_path: String:
+	get: return _slot(DEPOT)
+	set(value): chapter_slot_overrides[DEPOT] = value
+var relief_save_path: String:
+	get: return _slot(RELIEF)
+	set(value): chapter_slot_overrides[RELIEF] = value
+var relief_directory: String:
+	get: return _directory(RELIEF)
+	set(value): chapter_directory_overrides[RELIEF] = value
+var canals_save_path: String:
+	get: return _slot(CANALS)
+	set(value): chapter_slot_overrides[CANALS] = value
+var canals_directory: String:
+	get: return _directory(CANALS)
+	set(value): chapter_directory_overrides[CANALS] = value
 var active_chapter := DEPOT
 var chapter_cache := {}
+var chapter_entries := {}
+var catalog_focus_chapter := DEPOT
+var reveal_ticket := 0
 var relief_entry: Button
 var relief_status: Label
+var canals_entry: Button
+var canals_status: Label
 var next_chapter: Button
 var bridge_status: Label
 var finish_title: Label
@@ -81,9 +104,7 @@ var campaign_finish: PanelContainer
 var campaign_finish_text: Label
 
 func _ready() -> void:
-	var bg := ColorRect.new()
-	bg.color = BG
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var bg := NightShift.backdrop()
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -96,23 +117,10 @@ func _ready() -> void:
 	if not _load_models():
 		_show_error("Модель сети или проверка целей не найдена. Проверьте полноту сборки.")
 	else:
-		if relief_entry.visible and not relief_entry.disabled:
-			relief_entry.grab_focus()
-		else:
-			campaign_entry.grab_focus()
+		_focus_chapter(catalog_focus_chapter)
 
 func _fit() -> void:
 	cards.columns = 2 if size.x >= 680 else 1
-
-func _style(fill: Color, stroke: Color, padding: int, radius := 5) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fill
-	s.border_color = stroke
-	s.set_corner_radius_all(radius)
-	s.set_border_width_all(1)
-	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
-		s.set_content_margin(side,padding)
-	return s
 
 func _label(parent: Control, content: String, points: int, tint: Color) -> Label:
 	var label := Label.new()
@@ -125,7 +133,7 @@ func _label(parent: Control, content: String, points: int, tint: Color) -> Label
 
 func _panel(parent: Control, fill: Color, stroke: Color, padding := 16) -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel",_style(fill,stroke,padding))
+	panel.add_theme_stylebox_override("panel",NightShift.face(fill,stroke,padding))
 	parent.add_child(panel)
 	return panel
 
@@ -139,17 +147,7 @@ func _button(parent: Control, caption: String, cb: Callable, strong := false) ->
 	var btn := Button.new()
 	btn.text = caption
 	btn.custom_minimum_size.y = 42
-	btn.add_theme_font_size_override("font_size",15)
-	btn.add_theme_color_override("font_color",BG if strong else INK)
-	btn.add_theme_color_override("font_hover_color",BG if strong else INK)
-	btn.add_theme_color_override("font_focus_color",BG if strong else INK)
-	btn.add_theme_color_override("font_pressed_color",BG if strong else INK)
-	btn.add_theme_stylebox_override("normal",_style(MINT if strong else SURFACE, MINT if strong else BORDER,8))
-	btn.add_theme_stylebox_override("hover",_style(Color("#bef7da") if strong else Color("#2c4c51"),MINT,8))
-	btn.add_theme_stylebox_override("pressed",_style(Color("#67cbaa") if strong else Color("#395e5b"),MINT,8))
-	var focus_style := _style(Color.TRANSPARENT,GOLD,0)
-	focus_style.set_border_width_all(2)
-	btn.add_theme_stylebox_override("focus",focus_style)
+	NightShift.button(btn,strong,8)
 	btn.pressed.connect(cb)
 	parent.add_child(btn)
 	return btn
@@ -165,27 +163,36 @@ func _build_menu() -> void:
 	for side in ["top","bottom","left","right"]:
 		frame.add_theme_constant_override("margin_"+side,24)
 	menu.add_child(frame)
+	NightShift.center_menu(frame,self)
 	var col := _column(frame,14)
-	var lead := _column(_panel(col,SURFACE,BORDER,20),9)
+	var banner := _panel(col,SURFACE,BORDER,20)
+	NightShift.frame(banner,"banner")
+	var lead := _column(banner,9)
 	_label(lead,"К О Н Т У Р     /     Д Е П О",15,MINT)
 	_label(lead,"Диспетчерская",33,INK)
 	_label(lead,"Учебный прототип. Длительность прохождения не измерена.",15,GOLD)
-	var depot := _column(_panel(col,SURFACE,BORDER,16),8)
-	_label(depot,"УЧЕБНАЯ ЦЕПОЧКА  /  04 КОНТРАКТА",13,MINT)
-	_label(depot,"Депо",24,INK)
-	_label(depot,"Следующий контракт открывается после победы. Игра сохраняет только подтверждённые ходы.",15,DIM)
-	campaign_status = _label(depot,"",15,INK)
-	campaign_entry = _button(depot,"Начать «Депо»",_enter_campaign,true)
-	_button(depot,"К диагностическим картам",_focus_diagnostics)
-
-	var relief := _column(_panel(col,SURFACE,BORDER,16),8)
-	_label(relief,"ПРОДОЛЖЕНИЕ  /  03 КОНТРАКТА",13,MINT)
-	_label(relief,CHAPTERS[RELIEF].name,24,INK)
-	relief_status = _label(relief,"",15,DIM)
-	relief_entry = _button(relief,"Начать «Дежурную бригаду»",_enter_campaign.bind(RELIEF),true)
+	for i in range(CHAPTERS.size()):
+		var id: String = CHAPTERS.keys()[i]
+		var chapter: Dictionary = CHAPTERS[id]
+		var card := _column(_panel(col,SURFACE,BORDER,16),8)
+		_label(card,"ГЛАВА %02d  /  КОНТРАКТОВ: %02d" % [i+1,chapter.count],13,MINT)
+		_label(card,chapter.name,24,INK)
+		if id == DEPOT:
+			_label(card,"Следующий контракт открывается после победы. Игра сохраняет только подтверждённые ходы.",15,DIM)
+		var status := _label(card,"",15,INK if id==DEPOT else DIM)
+		var button := _button(card,"Начать главу «%s»" % chapter.name,_enter_campaign.bind(id),true)
+		chapter_entries[id] = {"button":button,"status":status}
+		if id == DEPOT:
+			_button(card,"К диагностическим картам",_focus_diagnostics)
+	campaign_entry = chapter_entries[DEPOT].button
+	campaign_status = chapter_entries[DEPOT].status
+	relief_entry = chapter_entries[RELIEF].button
+	relief_status = chapter_entries[RELIEF].status
+	canals_entry = chapter_entries[CANALS].button
+	canals_status = chapter_entries[CANALS].status
 
 	_label(col,"ДИАГНОСТИКА  /  06 НЕЗАВИСИМЫХ КОНТРАКТОВ",13,MINT)
-	_label(col,"Выберите отдельную карту для проверки сети. Диагностика не сохраняет прогресс и не меняет цепочку «Депо».",15,DIM)
+	_label(col,"Выберите отдельную карту для проверки сети. Диагностика не сохраняет прогресс и не меняет кампанию.",15,DIM)
 	menu_error = _label(_panel(col,Color("#332a25"),GOLD),"",15,INK)
 	menu_error.get_parent().hide()
 	cards = GridContainer.new()
@@ -203,9 +210,7 @@ func _build_menu() -> void:
 		contract_buttons[entry.id] = {"title":title,"button":btn,"entry":entry}
 
 func _focus_diagnostics() -> void:
-	var first: Button = contract_buttons[CATALOG[0].id].button
-	first.grab_focus()
-	menu.ensure_control_visible(first)
+	_focus_catalog_control(contract_buttons[CATALOG[0].id].button)
 
 func _build_mission() -> void:
 	mission = VBoxContainer.new()
@@ -213,6 +218,11 @@ func _build_mission() -> void:
 	add_child(mission)
 	mission.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var bar := _panel(mission,BG,BORDER,9)
+	# Keep the 42px buttons while freeing four pixels for the compact map.
+	var bar_style := bar.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
+	bar_style.set_content_margin(SIDE_TOP,7)
+	bar_style.set_content_margin(SIDE_BOTTOM,7)
+	bar.add_theme_stylebox_override("panel",bar_style)
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation",7)
 	bar.add_child(actions)
@@ -239,7 +249,7 @@ func _build_mission() -> void:
 	finish_eyebrow = _label(finish,"",13,MINT)
 	finish_title = _label(finish,"",28,INK)
 	campaign_finish_text = _label(finish,"",16,INK)
-	next_chapter = _button(finish,"К главе «Дежурная бригада»",_enter_campaign.bind(RELIEF),true)
+	next_chapter = _button(finish,"К следующей главе",_follow_next_chapter,true)
 	bridge_status = _label(finish,"",15,GOLD)
 	campaign_finish.hide()
 	mission.hide()
@@ -353,15 +363,12 @@ func _return_to_menu() -> void:
 		session_stale = false
 		campaign_warning = ""
 		checkpoint = {}
-		var was_relief := active_chapter == RELIEF
+		var was := active_chapter
 		active_chapter = DEPOT
 		_refresh_campaign_entry()
-		if was_relief and not relief_entry.disabled:
-			relief_entry.grab_focus()
-		else:
-			campaign_entry.grab_focus()
+		_focus_chapter(was if not chapter_entries[was].button.disabled else catalog_focus_chapter)
 	elif contract_buttons.has(old):
-		contract_buttons[old].button.grab_focus()
+		_focus_catalog_control(contract_buttons[old].button)
 
 func _repeat() -> void:
 	if campaign_mode:
@@ -371,7 +378,24 @@ func _repeat() -> void:
 	_open_contract(id)
 
 func _slot(id: String) -> String:
-	return campaign_save_path if id == DEPOT else relief_save_path
+	return chapter_slot_overrides.get(id,CHAPTERS[id].slot)
+
+func _directory(id: String) -> String:
+	return chapter_directory_overrides.get(id,CHAPTERS[id].directory)
+
+func _successor(id: String) -> String:
+	for which in CHAPTERS:
+		if CHAPTERS[which].after == id:
+			return which
+	return ""
+
+func _valid_content_id(id) -> bool:
+	if typeof(id)!=TYPE_STRING or id.is_empty() or id.length()>96:
+		return false
+	for ch in id:
+		if not "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-".contains(ch):
+			return false
+	return true
 
 func _prepare_chapter(id: String) -> Dictionary:
 	if chapter_cache.has(id):
@@ -382,15 +406,18 @@ func _prepare_chapter(id: String) -> Dictionary:
 		campaign_model = load(CAMPAIGN_MODEL_PATH) as Script
 	if campaign_model == null or not campaign_model.can_instantiate():
 		return {"ok":false,"error":"Модуль контрольных точек не найден."}
-	var directory := CAMPAIGN_DIRECTORY if id == DEPOT else relief_directory
-	var read := _read_json(directory.path_join(CHAPTERS[id].manifest))
+	var directory := _directory(id)
+	var spec: Dictionary = CHAPTERS[id]
+	var read := _read_json(directory.path_join(spec.manifest))
 	if not read.error.is_empty():
 		return {"ok":false,"error":read.error}
 	var manifest: Dictionary = read.data
-	if manifest.get("id","") != id or manifest.get("scenarios") != CHAPTERS[id].ids:
-		return {"ok":false,"error":"Состав или порядок контрактов не соответствует главе «%s»." % CHAPTERS[id].name}
+	if manifest.get("id","") != id or typeof(manifest.get("scenarios"))!=TYPE_ARRAY or manifest.scenarios.size()!=spec.count:
+		return {"ok":false,"error":"Манифест не соответствует главе «%s»." % spec.name}
 	var by_id := {}
-	for contract_id in CHAPTERS[id].ids:
+	for contract_id in manifest.scenarios:
+		if not _valid_content_id(contract_id) or by_id.has(contract_id):
+			return {"ok":false,"error":"Некорректное или повторное имя контракта в манифесте."}
 		var entry := _read_contract(contract_id,directory)
 		if not entry.error.is_empty():
 			return {"ok":false,"error":entry.error}
@@ -401,23 +428,87 @@ func _prepare_chapter(id: String) -> Dictionary:
 	return ready
 
 func _read_chapter_slot(id: String) -> Dictionary:
-	if id == RELIEF and campaign_save_path.to_lower() == relief_save_path.to_lower():
-		return {"ok":false,"code":"io","error":"Главам нужны разные файлы сохранений."}
+	if not CHAPTERS.has(id):
+		return {"ok":false,"code":"content","error":"Неизвестная глава."}
+	for prior in CHAPTERS:
+		if prior == id:
+			break
+		if _slot(prior).to_lower() == _slot(id).to_lower():
+			return {"ok":false,"code":"io","error":"Главам нужны разные файлы сохранений."}
 	var ready := _prepare_chapter(id)
 	if not ready.ok:
 		return {"ok":false,"code":"content","error":ready.error}
 	return campaign_model.load_file(ready.content,_slot(id))
 
-func _refresh_campaign_entry() -> void:
-	var depot := _read_chapter_slot(DEPOT)
-	campaign_content = chapter_cache.get(DEPOT,{})
-	_display_slot(DEPOT,depot,campaign_entry,campaign_status)
-	if not depot.ok or depot.outcome.status != "complete":
-		relief_entry.disabled = true
-		relief_status.text = "Откроется после завершения четырёх контрактов «Депо»." if depot.ok or depot.code == "missing" else "Для продолжения нужна подтверждённая итоговая точка «Депо». Сохранения не изменены."
+func _is_complete(record: Dictionary) -> bool:
+	return record.get("ok",false) and record.outcome.status == "complete"
+
+func _prerequisite_error(id: String) -> String:
+	return "Для продолжения нужна подтверждённая итоговая точка главы «%s». Сохранения не изменены." % CHAPTERS[id].name
+
+func _entry_gate(id: String) -> String:
+	# Walk prerequisites in order without ever reading locked successor
+	# content, and re-check disk on each actual entry, not button state.
+	var required: Array[String] = []
+	var prior: String = CHAPTERS[id].after
+	while not prior.is_empty():
+		if not CHAPTERS.has(prior) or required.has(prior):
+			return "Не удалось определить последовательность глав."
+		required.push_front(prior)
+		prior = CHAPTERS[prior].after
+	for required_id in required:
+		if not _is_complete(_read_chapter_slot(required_id)):
+			return _prerequisite_error(required_id)
+	return ""
+
+func _focus_chapter(id: String) -> void:
+	_focus_catalog_control(chapter_entries[id].button)
+
+func _input(event: InputEvent) -> void:
+	# User input beats a pending programmatic reveal. In particular a
+	# wheel or a drag need not change keyboard focus to move the viewport.
+	if not is_instance_valid(menu) or not menu.is_visible_in_tree():
 		return
-	relief_entry.disabled = false
-	_display_slot(RELIEF,_read_chapter_slot(RELIEF),relief_entry,relief_status)
+	if (event.is_pressed() or event is InputEventPanGesture or event is InputEventScreenDrag
+			or (event is InputEventMouseMotion and event.button_mask != 0)
+			or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.25)):
+		reveal_ticket += 1
+
+func _focus_catalog_control(button: Button) -> void:
+	reveal_ticket += 1
+	var ticket := reveal_ticket
+	button.grab_focus()
+	# Reflow can span both the viewport and nested card containers. A
+	# same-frame deferred ensure used startup dimensions and scrolled
+	# past the already visible first chapter.
+	await get_tree().process_frame
+	if (ticket != reveal_ticket or not is_instance_valid(button) or not button.has_focus()
+			or not menu.is_visible_in_tree() or not button.is_visible_in_tree()):
+		return
+	if not menu.get_global_rect().encloses(button.get_global_rect()):
+		menu.ensure_control_visible(button)
+
+func _refresh_campaign_entry() -> void:
+	var checked := {}
+	catalog_focus_chapter = DEPOT
+	for id in CHAPTERS:
+		var chapter: Dictionary = CHAPTERS[id]
+		var controls: Dictionary = chapter_entries[id]
+		var gate: String = chapter.after
+		var previous: Dictionary = checked.get(gate,{})
+		controls.button.disabled = not gate.is_empty() and not _is_complete(previous)
+		if controls.button.disabled:
+			controls.button.text = "Глава пока недоступна"
+			controls.status.text = "Откроется после завершения главы «%s»." % CHAPTERS[gate].name
+			if not previous.is_empty() and not previous.ok and previous.code!="missing":
+				controls.status.text = _prerequisite_error(gate)
+			continue
+		var record := _read_chapter_slot(id)
+		checked[id] = record
+		if record.ok or record.code=="missing":
+			catalog_focus_chapter = id
+		_display_slot(id,record,controls.button,controls.status)
+	campaign_content = chapter_cache.get(DEPOT,{})
 
 func _display_slot(id: String, record: Dictionary, entry: Button, status: Label) -> void:
 	var title: String = CHAPTERS[id].name
@@ -445,21 +536,26 @@ func _display_slot(id: String, record: Dictionary, entry: Button, status: Label)
 	if record.has("warning"):
 		status.text += " "+str(record.warning)
 
+func _follow_next_chapter() -> void:
+	if not campaign_mode or not _is_complete(checkpoint):
+		return
+	var next := _successor(active_chapter)
+	if not next.is_empty():
+		_enter_campaign(next)
+
 func _enter_campaign(id := DEPOT) -> void:
-	var bridge: bool = campaign_mode and active_chapter == DEPOT and id == RELIEF and checkpoint.get("outcome",{}).get("status") == "complete"
+	if not CHAPTERS.has(id):
+		return
+	var bridge: bool = campaign_mode and id==_successor(active_chapter) and _is_complete(checkpoint)
 	if dispatch != null or (campaign_mode and not bridge) or not pending_checkpoint.is_empty() or session_stale:
 		return
-	if id == RELIEF:
-		# Never authorize a new chapter using button state, a count, or a stale
-		# in-memory victory. The store reconstructs every Depot win from disk.
-		var prerequisite := _read_chapter_slot(DEPOT)
-		if not prerequisite.ok or prerequisite.outcome.status != "complete":
-			var message := "Для продолжения нужна подтверждённая итоговая точка «Депо». Сохранения не изменены."
-			if bridge:
-				bridge_status.text = message
-			else:
-				_refresh_campaign_entry()
-			return
+	var problem := _entry_gate(id)
+	if not problem.is_empty():
+		if bridge:
+			bridge_status.text = problem
+		else:
+			_refresh_campaign_entry()
+		return
 	var current := _read_chapter_slot(id)
 	if not current.ok and current.code == "missing":
 		var content: Dictionary = chapter_cache[id]
@@ -467,10 +563,8 @@ func _enter_campaign(id := DEPOT) -> void:
 	if not current.ok:
 		if bridge:
 			bridge_status.text = "%s Сохранения не изменены." % current.error
-		elif id == RELIEF:
-			_display_slot(id,current,relief_entry,relief_status)
 		else:
-			_display_slot(id,current,campaign_entry,campaign_status)
+			_display_slot(id,current,chapter_entries[id].button,chapter_entries[id].status)
 		return
 	active_chapter = id
 	campaign_content = chapter_cache[id]
@@ -495,18 +589,29 @@ func _open_campaign_checkpoint() -> void:
 			titles.append("%d. %s" % [titles.size()+1,campaign_content.specs[item.scenario_id].title])
 		campaign_finish_text.text = "%s\n\n%s\n\nФинальная точка сохранена." % [checkpoint.outcome.reason,"\n".join(titles)]
 		var title: String = CHAPTERS[active_chapter].name
-		finish_title.text = "Депо завершено" if active_chapter == DEPOT else "Задания бригады выполнены"
+		finish_title.text = CHAPTERS[active_chapter].finish
 		finish_eyebrow.text = "%s  /  ИТОГ" % title.to_upper()
-		next_chapter.visible = active_chapter == DEPOT
+		var next := _successor(active_chapter)
+		next_chapter.visible = not next.is_empty()
 		bridge_status.text = ""
 		bridge_status.visible = next_chapter.visible
 		if next_chapter.visible:
-			var relief := _read_chapter_slot(RELIEF)
-			if not relief.ok and relief.code != "missing":
-				bridge_status.text = "%s Сохранения не изменены." % relief.error
+			var candidate_title: String = CHAPTERS[next].name
+			# Do not prepare unopened successor data if prerequisite saves
+			# have changed after this ending was opened.
+			var gate_error := _entry_gate(next)
+			if not gate_error.is_empty():
+				bridge_status.text = gate_error
 				next_chapter.text = "Проверить продолжение снова"
 			else:
-				next_chapter.text = "К главе «Дежурная бригада»" if not relief.ok else ("Открыть итог главы «Дежурная бригада»" if relief.outcome.status == "complete" else "Продолжить главу «Дежурная бригада»")
+				var candidate := _read_chapter_slot(next)
+				if not candidate.ok and candidate.code != "missing":
+					bridge_status.text = "%s Сохранения не изменены." % candidate.error
+					next_chapter.text = "Проверить продолжение снова"
+				elif candidate.ok:
+					next_chapter.text = ("Итог главы «%s»" if _is_complete(candidate) else "Продолжить главу «%s»") % candidate_title
+				else:
+					next_chapter.text = "К главе «%s»" % candidate_title
 		campaign_finish.show()
 		mission_tag.text = "%s   /   %d ИЗ %d" % [title.to_upper(),titles.size(),titles.size()]
 	else:

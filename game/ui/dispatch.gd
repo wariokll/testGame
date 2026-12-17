@@ -6,13 +6,15 @@ signal mission_finished(status: String, reason: String)
 
 const Diagram := preload("res://ui/grid_diagram.gd")
 const Fixture := preload("res://ui/dispatch_fixture.gd")
-const BG := Color("#0c171c")
-const SURFACE := Color("#172a30")
-const INK := Color("#edf5f2")
-const DIM := Color("#b4c8c8")
-const MINT := Color("#87efc3")
-const GOLD := Color("#ffd199")
-const BORDER := Color("#385159")
+const NightShift := preload("res://art/night_shift.gd")
+# Keep these public aliases for the launcher and callers that share the palette.
+const BG := NightShift.BG
+const SURFACE := NightShift.SURFACE
+const INK := NightShift.INK
+const DIM := NightShift.DIM
+const MINT := NightShift.MINT
+const GOLD := NightShift.GOLD
+const BORDER := NightShift.BORDER
 
 const EVALUATOR_PATH := "res://core/mission_eval.gd"
 var evaluator: Script
@@ -129,16 +131,6 @@ func _reset_contract() -> void:
 		outcome = _evaluate([])
 	_refresh()
 
-func _box(fill: Color, stroke: Color, pad := 0, radius := 6) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = fill
-	s.border_color = stroke
-	s.set_border_width_all(1)
-	s.set_corner_radius_all(radius)
-	for side in [SIDE_TOP,SIDE_BOTTOM,SIDE_LEFT,SIDE_RIGHT]:
-		s.set_content_margin(side,pad)
-	return s
-
 func _label(parent: Control, txt: String, points: int, color: Color, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = txt
@@ -157,7 +149,7 @@ func _v(parent: Control, separation: int) -> VBoxContainer:
 
 func _panel(parent: Control) -> VBoxContainer:
 	var shell := PanelContainer.new()
-	shell.add_theme_stylebox_override("panel",_box(SURFACE,BORDER,16))
+	shell.add_theme_stylebox_override("panel",NightShift.face(SURFACE,BORDER,16))
 	shell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(shell)
 	return _v(shell,8)
@@ -166,24 +158,13 @@ func _button(parent: Control, caption: String, handler: Callable, strong := fals
 	var btn := Button.new()
 	btn.text = caption
 	btn.custom_minimum_size.y = 34
-	btn.add_theme_stylebox_override("normal",_box(MINT if strong else Color("#223a40"),MINT if strong else BORDER,5))
-	btn.add_theme_stylebox_override("hover",_box(Color("#bef7da") if strong else Color("#2c4c51"),MINT,5))
-	btn.add_theme_stylebox_override("pressed",_box(Color("#67cbaa") if strong else Color("#395e5b"),MINT,5))
-	btn.add_theme_stylebox_override("disabled",_box(Color("#243239"),Color("#3b484c"),5))
-	var focus_style := _box(Color.TRANSPARENT,GOLD,0)
-	focus_style.set_border_width_all(2)
-	btn.add_theme_stylebox_override("focus",focus_style)
-	for key in ["font_color","font_hover_color","font_pressed_color","font_focus_color"]:
-		btn.add_theme_color_override(key,BG if strong else INK)
-	btn.add_theme_color_override("font_disabled_color",Color("#93a6aa"))
-	btn.add_theme_font_size_override("font_size",15)
+	NightShift.button(btn,strong,5)
 	btn.pressed.connect(handler)
 	parent.add_child(btn)
 	return btn
 
 func _build_ui() -> void:
-	var bg := ColorRect.new()
-	bg.color = BG
+	var bg := NightShift.backdrop()
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var shell := _v(self,0)
@@ -215,8 +196,9 @@ func _build_ui() -> void:
 	page.add_child(layout)
 	var left := _v(layout,10)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.size_flags_stretch_ratio = 1.8
+	left.size_flags_stretch_ratio = 2.25
 	var map_card := _panel(left)
+	NightShift.frame(map_card.get_parent(),"instrument")
 	graph_heading = _label(map_card,"",14,MINT)
 	# At narrow widths only the schematic scrolls sideways. Its labels keep
 	# their physical size; the command console still fits below the map.
@@ -238,6 +220,7 @@ func _build_ui() -> void:
 	_label(right,"ПУЛЬТ ДИСПЕТЧЕРА",13,MINT)
 	plan_label = _label(right,"",18,INK,true)
 	select = OptionButton.new()
+	NightShift.selector(select)
 	select.fit_to_longest_item = false
 	select.clip_text = true
 	select.custom_minimum_size.y = 33
@@ -261,7 +244,7 @@ func _build_ui() -> void:
 	# Sibling of the scroller: the player can read the immediate forecast and
 	# accept from any scroll position, while the full report stays in the body.
 	var dock := PanelContainer.new()
-	dock.add_theme_stylebox_override("panel",_box(SURFACE,BORDER,9,0))
+	NightShift.frame(dock,"dock")
 	shell.add_child(dock)
 	dock_row = BoxContainer.new()
 	dock_row.add_theme_constant_override("separation",10)

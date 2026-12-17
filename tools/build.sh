@@ -63,8 +63,15 @@ func _exercise() -> void:
 	menu.campaign_save_path = slot
 	var relief_slot := slot.replace(".json", "_relief.json")
 	menu.relief_save_path = relief_slot
+	var canals_slot := slot.replace(".json", "_canals.json")
+	menu.canals_save_path = canals_slot
 	root.add_child(menu)
 	await process_frame
+	var canals: Dictionary = menu._prepare_chapter(menu.CANALS)
+	if not _require(canals.get("ok", false) and canals.get("content", {}).get("specs", {}).has("canals_crossing") and
+			menu.canals_entry.disabled and not FileAccess.file_exists(canals_slot),
+			"packed Canals map and locked untouched slot"):
+		return
 	var relief: Dictionary = menu._prepare_chapter(menu.RELIEF)
 	if not _require(relief.get("ok", false) and relief.get("content", {}).get("specs", {}).size() == 3 and
 			menu.relief_entry.disabled and not FileAccess.file_exists(relief_slot),
@@ -90,7 +97,7 @@ func _exercise() -> void:
 		return
 	if not _require(DirAccess.remove_absolute(ProjectSettings.globalize_path(slot)) == OK, "clear isolated slot"):
 		return
-	print("depot_pack_probe: 4 Depot and 3 Relief contracts, entry/return/resume: PASS")
+	print("depot_pack_probe: 4 Depot, 3 Relief and 1 Canals contract, entry/return/resume: PASS")
 	menu.queue_free()
 	await process_frame
 	quit(0)
@@ -108,7 +115,7 @@ for target in linux windows; do
     (cd "$stage"; run_logged "$tmp/pack-$target.log" timeout 30s "$godot" --headless --main-pack "$stage/Contour.pck" --script "$root/game/ui/slice_launcher_smoke.gd")
     grep -Fq '6 contracts, repeat/back and validation: PASS' "$tmp/pack-$target.log" || { echo 'Missing pack smoke success marker' >&2; exit 1; }
     (cd "$stage"; run_logged "$tmp/depot-$target.log" timeout 30s "$godot" --headless --main-pack "$stage/Contour.pck" --script "$tmp/depot_pack_probe.gd")
-    grep -Fq '4 Depot and 3 Relief contracts, entry/return/resume: PASS' "$tmp/depot-$target.log" || { echo 'Missing Depot pack probe success marker' >&2; exit 1; }
+    grep -Fq '4 Depot, 3 Relief and 1 Canals contract, entry/return/resume: PASS' "$tmp/depot-$target.log" || { echo 'Missing Depot pack probe success marker' >&2; exit 1; }
     if [[ $target == linux ]]; then
         # The actual unmodified release binary finds its adjacent PCK, no editor or source tree.
         (cd "$stage"; run_logged "$tmp/launch.log" timeout 30s "./$exe" --headless --quit-after 12)
@@ -116,7 +123,7 @@ for target in linux windows; do
     cp "$root"/docs/licenses/Godot-{COPYRIGHT,LICENSE}.txt "$stage/licenses/"
     cp "$root/docs/LICENSES.md" "$stage/LICENSES.md"
     cp "$root/docs/CAMPAIGN_SAVE.md" "$stage/CAMPAIGN_SAVE.md"
-    printf 'Контур · Депо, Дежурная бригада и диагностические контракты\n\nРаспакуйте архив целиком. Запуск: %s\nContour.pck должен находиться рядом. Установщик не нужен.\n' "$exe" > "$stage/START.txt"
+    printf 'Контур · Депо, Дежурная бригада, Каналы и диагностические контракты\n\nРаспакуйте архив целиком. Запуск: %s\nContour.pck должен находиться рядом. Установщик не нужен.\n' "$exe" > "$stage/START.txt"
     if [[ $target == linux ]]; then printf 'Если распаковщик сбросил права: chmod +x Contour.x86_64 && ./Contour.x86_64\n' >> "$stage/START.txt"; fi
     # Stable archive ordering, modes and timestamps (no paths or metadata from host FS).
     python3 - "$stage" "$tmp/Contour-$target-x64.zip" <<'PY'

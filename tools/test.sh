@@ -15,6 +15,7 @@ godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --script res://ui/dispatch_smoke.gd
 "$godot" --headless --path "$root/game" --script res://ui/dispatch_contract_smoke.gd
 "$godot" --headless --path "$root/game" --script res://ui/slice_launcher_smoke.gd
+"$godot" --headless --path "$root/game" --script "$root/tests/menu_focus.gd"
 "$godot" --headless --path "$root/game" --script res://ui/dispatch_layout_smoke.gd
 "$godot" --headless --path "$root/game" --script "$root/tests/depot_campaign_replays.gd"
 "$godot" --headless --path "$root/game" --script "$root/tests/campaign_save.gd"
@@ -25,6 +26,11 @@ godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd"
 "$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- restart-prepare
 "$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- restart-resume
+"$godot" --headless --path "$root/game" --script "$root/tests/canals_crossing.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- canals-prepare
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- canals-resume
 python3 "$root/tests/campaign_concurrency.py" "$godot"
 "$godot" --headless --path "$root/game" --script "$root/tests/diagram_art.gd"
 "$godot" --headless --path "$root/game" --script "$root/tests/dispatch_evidence.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/night_shift.gd"
+GODOT_BIN="$godot" python3 "$root/tools/canals_generator.py" verify

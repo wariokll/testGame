@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "canals_v1",
+  "title": "Каналы",
+  "scenarios": [
+    "canals_crossing"
+  ]
+}

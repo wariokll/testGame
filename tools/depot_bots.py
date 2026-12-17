@@ -28,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", nargs="+", type=int, default=[17, 83, 211])
-    parser.add_argument("--suite", choices=["depot", "depot-relief"], default="depot")
+    parser.add_argument("--suite", choices=["depot", "depot-relief", "depot-relief-canals"], default="depot")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     if len(set(args.seeds)) != len(args.seeds) or not all(0 <= seed < 2**31 for seed in args.seeds):

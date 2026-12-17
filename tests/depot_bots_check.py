@@ -8,8 +8,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "game/data"
-SUITES = {"depot": ["campaign/depot.json"],
-          "depot-relief": ["campaign/depot.json", "depot_relief/manifest.json"]}
+DEPOT = "campaign/depot.json"
+RELIEF = "depot_relief/manifest.json"
+CANALS = "canals_trial/manifest.json"
+SUITES = {"depot": [DEPOT],
+          "depot-relief": [DEPOT, RELIEF],
+          "depot-relief-canals": [DEPOT, RELIEF, CANALS]}
 
 
 def need(ok, what):
@@ -21,6 +25,27 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def route_for(paths):
+    """Independently load only the ordered chapters assigned to this report."""
+    chapter_rows = []
+    location = {}
+    manifest_hashes = {}
+    for rel in paths:
+        path = DATA / rel
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+        chapter_id = manifest["id"]
+        need(chapter_id not in manifest_hashes and manifest["scenarios"],
+             "duplicate chapter or empty manifest")
+        chapter_rows.append((chapter_id, manifest["scenarios"]))
+        manifest_hashes[chapter_id] = digest(path)
+        for mission in manifest["scenarios"]:
+            need(mission not in location and mission and
+                 all(c in "abcdefghijklmnopqrstuvwxyz0123456789_" for c in mission),
+                 "duplicate or invalid mission id")
+            location[mission] = path.parent / (mission + ".json")
+    return chapter_rows, location, manifest_hashes
+
+
 def validate(first, second):
     # Only performance is nondeterministic; retain seeds/outcomes, command-by-
     # command ledger, versions and hashes in the reproducibility comparison.
@@ -29,18 +54,11 @@ def validate(first, second):
          {k:v for k,v in second.items() if k not in timing}, "seed replay mismatch")
     suite = first["suite"]
     need(suite in SUITES and first["schema"] == 2, "wrong reporting suite")
-    chapter_rows = []
-    location = {}
-    manifest_hashes = {}
-    for rel in SUITES[suite]:
-        path = DATA / rel
-        manifest = json.loads(path.read_text(encoding="utf-8"))
-        chapter_rows.append((manifest["id"], manifest["scenarios"]))
-        manifest_hashes[manifest["id"]] = digest(path)
-        location.update({i:path.parent / (i + ".json") for i in manifest["scenarios"]})
+    paths = SUITES[suite]
+    chapter_rows, location, manifest_hashes = route_for(paths)
     ids = list(location)
     hashes = {i:digest(p) for i,p in location.items()}
-    enabled = {"novice","intermediate","expert"} | ({"novice_pair"} if suite == "depot-relief" else set())
+    enabled = {"novice","intermediate","expert"} | ({"novice_pair"} if len(paths) > 1 else set())
     need(first["human_active_seconds"] is None and first["human_time_calibration"] == "not_measured", "false human time")
     need(first["policy_sha256"] == digest(ROOT/"tests/depot_bots.gd"), "policy fingerprint mismatch")
     need(first["engine_scripts_sha256"] == {f:digest(ROOT/f) for f in
@@ -132,7 +150,8 @@ def validate(first, second):
 
 def compare_control(new, old):
     """Demand exact policy+ledger compatibility over the shared chapter."""
-    need(new["suite"] == "depot-relief" and old["suite"] == "depot", "wrong control suite")
+    new_paths, old_paths = SUITES[new["suite"]], SUITES[old["suite"]]
+    need(len(new_paths) > len(old_paths) and new_paths[:len(old_paths)] == old_paths, "wrong control suite")
     need(new["engine_scripts_sha256"] == old["engine_scripts_sha256"], "control rule drift")
     need(len(new["trials"]) == len(old["trials"]), "control count differs")
     for extended, control in zip(new["trials"],old["trials"]):
@@ -141,7 +160,7 @@ def compare_control(new, old):
             prior = control["profiles"][profile]
             current = extended["profiles"][profile]
             need(current["missions"][:len(prior["missions"])] == prior["missions"] and
-                 current["chapters"][0] == prior["chapters"][0], "legacy chapter behavior differs")
+                 current["chapters"][:len(prior["chapters"])] == prior["chapters"], "legacy chapter behavior differs")
 
 
 def negative_checks(reference):
@@ -160,7 +179,7 @@ def negative_checks(reference):
     rejects("content fingerprint/time mismatch",lambda r:r["trials"][0]["missions"].clear())
     rejects("manifest order",lambda r:r["trials"][0]["profiles"]["expert"]["missions"].reverse())
     rejects("wrong scored result",lambda r:r["trials"][0]["profiles"]["expert"]["missions"][0]["attempts"][0]["outcome"].update(status="lost"))
-    if reference["suite"] != "depot-relief":
+    if reference["suite"] == "depot":
         return 5
     blocked_trial = next((i for i,t in enumerate(reference["trials"])
                           if not t["profiles"]["novice"]["chapters"][1]["opened"]), None)
@@ -174,7 +193,21 @@ def negative_checks(reference):
                     for attempt in mission["attempts"] for t in attempt["trace"] if t["repair_pair"])
     rejects("pair without observed shortage",lambda r:first_pair(r).update(cause="unexplained"))
     rejects("unsupported comparison",lambda r:first_pair(r).update(candidate=[]))
-    return 9
+    if reference["suite"] != "depot-relief-canals":
+        return 9
+
+    # Even though the third chapter is a one-map diagnostic trial for this
+    # novice, it must never become reachable or earn campaign credit.
+    def blocked_canals(payload):
+        return payload["trials"][blocked_trial]["profiles"]["novice"]
+    need(not blocked_canals(reference)["chapters"][2]["opened"], "negative fixture needs blocked Canals")
+    rejects("chapter milestone/gate",lambda r:blocked_canals(r)["chapters"][2].update(
+        opened=True,completed=True,cleared_prefix=1))
+    rejects("chapter milestone/gate",lambda r:blocked_canals(r)["chapters"][2].update(diagnostic_attempts=0))
+    rejects("blocked contract counted",lambda r:blocked_canals(r)["missions"][-1].update(reachable_on_route=True))
+    rejects("wrong chapter",lambda r:blocked_canals(r)["missions"][-1].update(chapter="depot_relief_v1"))
+    rejects("content fingerprint/time mismatch",lambda r:r["trials"][0]["manifest_sha256"].pop("canals_v1"))
+    return 14
 
 
 def read(path):
@@ -185,7 +218,7 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("first",type=Path)
     cli.add_argument("second",type=Path)
-    cli.add_argument("--control",type=Path,help="separate four-contract report for cross-suite regression")
+    cli.add_argument("--control",type=Path,help="separate report of a strict route prefix for cross-suite regression")
     cli.add_argument("--negative",action="store_true",help="also reject forged reports")
     args = cli.parse_args()
     first, second = read(args.first), read(args.second)
@@ -195,6 +228,6 @@ if __name__ == "__main__":
         control = read(args.control)
         validate(control,control)
         compare_control(first,control)
-        print("PASS: original control policies and their first-chapter telemetry match exactly")
+        print("PASS: policies and all shared chapter telemetry match the separate prefix")
     if args.negative:
         print(f"PASS: {negative_checks(first)} negative forgeries rejected for the intended reason")

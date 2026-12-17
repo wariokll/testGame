@@ -308,14 +308,24 @@ func _node(out: Array, n: Dictionary, box: Rect2) -> void:
 func paint_list(extent: Vector2) -> Array:
 	var out: Array=[]
 	_rect(out,Rect2(Vector2.ZERO,extent),FIELD)
+	# Only two levels of instrument markings, both below data traces.
 	for x in range(12,int(extent.x)-3,24):
 		for y in range(11,int(extent.y)-3,24):
 			_rect(out,Rect2(x,y,1,1),SEAM)
+	for x in range(24,int(extent.x)-9,24):
+		var length := 5 if x % 96 == 0 else 2
+		for mark in [0.0,extent.y-1.0]:
+			var normal := 1.0 if mark==0.0 else -1.0
+			_stroke(out,[Vector2(x,mark),Vector2(x,mark+length*normal)],GRID,1.)
 	for y in [4.0,extent.y-4.0]:
 		var sign_y := 1.0 if y==4.0 else -1.0
 		for x in [4.0,extent.x-4.0]:
 			var sign_x := 1.0 if x==4.0 else -1.0
-			_stroke(out,[Vector2(x,y+5*sign_y),Vector2(x,y),Vector2(x+8*sign_x,y)],AMBER if preview_mode else SEAM,1.5)
+			var corner := [Vector2(x,y+5*sign_y),Vector2(x,y),Vector2(x+8*sign_x,y)]
+			if preview_mode:
+				# A steady two-weight instrument lamp, never a flash/strobe.
+				_stroke(out,corner,Color("#4e4235"),4.0)
+			_stroke(out,corner,AMBER if preview_mode else SEAM,1.5)
 	if state.is_empty(): return out
 	var boxes := station_boxes(extent)
 	var occupied: Array = boxes.values().duplicate()

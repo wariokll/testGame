@@ -65,3 +65,17 @@ If its data or either required save is damaged, the UI explains the problem and
 leaves both files intact. After a successful turn the usual checkpoint/retry
 rules apply. Source-only test: `tests/relief_flow.gd`; `tools/test.sh` also
 exercises restart and resume in two actual Godot processes.
+
+
+### Campaign chapter catalog
+
+The depot ends in «Дежурная бригада», then «Каналы» opens as a new chapter
+with the first contract «Каналы · Живая перемычка». Either the previous
+ending or the appropriate catalog card can open a chapter. The launcher
+uses the ordered descriptors in `slice_launcher.gd`; adding a chapter
+means adding its own descriptor and manifest, never editing an installed
+chapter's JSON or reusing its slot. Before entry, the launcher replays each
+prerequisite ending from its current on-disk checkpoint. Looking at the
+catalog does not start a game or even read a locked chapter's content.
+`tools/test.sh` covers the full eight-contract path, compact layout, and
+two-process resumes in each continuation.

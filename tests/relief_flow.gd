@@ -4,6 +4,7 @@ const Launcher := preload("res://ui/slice_launcher.tscn")
 const Store := preload("res://core/campaign_save.gd")
 var slot := "user://flow_depot_%d_%d.json" % [OS.get_process_id(),Time.get_ticks_usec()]
 var relief := slot.replace("flow_depot","flow_relief")
+var canals := slot.replace("flow_depot","flow_canals")
 var ui
 var bad := 0
 var turns := 0
@@ -17,11 +18,13 @@ func check(value: bool, label: String) -> bool:
 		push_error("relief_flow: "+label)
 	return value
 
-func open_window(directory := "res://data/depot_relief", relief_slot := "") -> void:
+func open_window(directory := "res://data/depot_relief", relief_slot := "", canals_dir := "res://data/canals_trial", canals_slot := "") -> void:
 	ui = Launcher.instantiate()
 	ui.campaign_save_path = slot
 	ui.relief_save_path = relief if relief_slot.is_empty() else relief_slot
 	ui.relief_directory = directory
+	ui.canals_directory = canals_dir
+	ui.canals_save_path = canals if canals_slot.is_empty() else canals_slot
 	root.add_child(ui)
 
 func close_window() -> void:
@@ -67,15 +70,56 @@ func win_contract(id: String, plan: Array, start := 0) -> bool:
 func cmd(k: String,id: String,value) -> Dictionary:
 	return {"kind":k,"id":id,"value":value}
 
+func canals_plan() -> Array:
+	return [[cmd("buffer","south_station","charge")],
+		[cmd("buffer","south_station","discharge"),cmd("priority","south_radio",3)],
+		[cmd("buffer","north_station","charge"),cmd("priority","south_radio",1)],
+		[cmd("buffer","north_station","discharge"),cmd("priority","gate",3)]]
+
+func settle_size(dim: Vector2i) -> Rect2:
+	root.size = dim
+	await process_frame
+	await process_frame
+	return Rect2(Vector2.ZERO,Vector2(dim))
+
+func is_inside(control: Control, viewport: Rect2) -> bool:
+	return control.is_visible_in_tree() and viewport.encloses(control.get_global_rect())
+
+func check_canals_layout() -> void:
+	for dim in [Vector2i(800,600),Vector2i(960,720)]:
+		var viewport := await settle_size(dim)
+		var stage = ui.dispatch
+		var go: Rect2 = stage.commit_button.get_global_rect()
+		var body: Rect2 = stage.body_scroll.get_global_rect()
+		check(is_inside(stage.preview_button,viewport) and is_inside(stage.commit_button,viewport)
+			and is_inside(ui.back_button,viewport),"canals actions reachable at "+str(dim))
+		check(is_inside(stage.graph,body) and is_inside(stage.select,body) and is_inside(stage.add,body),"map and available command at "+str(dim))
+		stage.body_scroll.scroll_vertical = int(stage.body_scroll.get_v_scroll_bar().max_value)
+		await process_frame
+		await process_frame
+		check(stage.body_scroll.scroll_vertical>0 and stage.commit_button.get_global_rect()==go
+			and is_inside(stage.preview_button,viewport),"confirm stays sticky while Canals body scrolls at "+str(dim))
+		stage.body_scroll.scroll_vertical = 0
+
+func cleanup(paths: Array) -> void:
+	for path in paths:
+		check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path))==OK,"remove synthetic slot "+path)
+
+func conclude(label: String) -> void:
+	await process_frame
+	print(label+": "+("PASS" if bad==0 else "FAIL"))
+	quit(0 if bad==0 else 1)
+
 func _exercise() -> void:
 	root.size = Vector2i(800,600)
 	var args := OS.get_cmdline_user_args()
 	var phase := "" if args.is_empty() else args[0]
 	if not phase.is_empty():
-		# tools/test.sh gives these two separate engine processes one unique XDG.
+		# tools/test.sh shares one isolated XDG between each prepare/resume pair.
 		slot = "user://chapter_process_depot.json"
 		relief = "user://chapter_process_relief.json"
-		if phase not in ["restart-prepare","restart-resume"]:
+		canals = "user://chapter_process_canals.json"
+		if phase not in ["restart-prepare","restart-resume","canals-prepare","canals-resume"]:
 			push_error("unknown test phase")
 			quit(2)
 			return
@@ -95,10 +139,33 @@ func _exercise() -> void:
 		print("relief_flow restart-resume: ", "PASS" if bad==0 else "FAIL")
 		quit(0 if bad==0 else 1)
 		return
-	if not check(not FileAccess.file_exists(slot) and not FileAccess.file_exists(relief) and ui.relief_entry.disabled,"fresh install does not create either slot"):
+	if phase == "canals-resume":
+		var depot_before := FileAccess.get_file_as_string(slot)
+		var relief_before := FileAccess.get_file_as_string(relief)
+		var canals_before := FileAccess.get_file_as_string(canals)
+		check(ui.canals_entry.text.contains("Продолжить") and not ui.canals_entry.disabled,"independent Godot process sees Canals resume")
+		ui.canals_entry.pressed.emit()
+		if not check(ui.dispatch!=null and ui.active_contract_id=="canals_crossing" and ui.checkpoint.state.turn==2 and ui.dispatch.draft.is_empty(),"resume exact turn and no unconfirmed draft"):
+			quit(1)
+			return
+		check(FileAccess.get_file_as_string(canals)==canals_before,"opening third slot is read-only")
+		check(ui.checkpoint.state.nodes.south_radio.served==1,"resumed verified radio delivery")
+		if not win_contract("canals_crossing",canals_plan(),2):
+			quit(1)
+			return
+		check(ui.campaign_finish.is_visible_in_tree() and not ui.next_chapter.visible and ui.checkpoint.outcome.status=="complete","finish Canals after real restart")
+		check(FileAccess.get_file_as_string(slot)==depot_before and FileAccess.get_file_as_string(relief)==relief_before,"real restart and Canals completion preserve both earlier slots")
+		close_window()
+		if bad==0:
+			cleanup([slot,relief,canals])
+		await conclude("Canals restart resume")
+		return
+	if not check(not FileAccess.file_exists(slot) and not FileAccess.file_exists(relief) and not FileAccess.file_exists(canals) and ui.relief_entry.disabled and ui.canals_entry.disabled and not ui.chapter_cache.has(ui.CANALS),"fresh install neither writes nor prepares locked chapter"):
 		quit(1)
 		return
 	ui.relief_entry.pressed.emit()
+	ui.canals_entry.pressed.emit()
+	check(not FileAccess.file_exists(canals) and not ui.chapter_cache.has(ui.CANALS),"locked direct Canals entry is a quiet no-op")
 	check(not FileAccess.file_exists(relief) and not ui.campaign_mode,"direct relief button signal cannot bypass locked chapter")
 	var full := ProjectSettings.globalize_path("res://").path_join("../tests/fixtures/depot_campaign_replays.json")
 	var matrix = JSON.parse_string(FileAccess.get_file_as_string(full))
@@ -117,6 +184,11 @@ func _exercise() -> void:
 	await process_frame
 	var viewport := Rect2(Vector2.ZERO,Vector2(800,600))
 	check(ui.next_chapter.is_visible_in_tree() and viewport.encloses(ui.next_chapter.get_global_rect()) and ui.next_chapter.has_focus(),"reachable continuation at 800x600")
+	ui.back_button.pressed.emit()
+	viewport = await settle_size(Vector2i(800,600))
+	check(ui.campaign_entry.has_focus() and is_inside(ui.campaign_entry,viewport),"return from first chapter reveals the first card")
+	ui.campaign_entry.pressed.emit()
+	check(ui.checkpoint.outcome.status=="complete","opening the first card returns to its ending")
 	var corrupted := "{synthetic corrupt chapter"
 	write_file(relief,corrupted)
 	ui.next_chapter.pressed.emit()
@@ -170,7 +242,7 @@ func _exercise() -> void:
 	if not win_contract("relief_signal",signal_plan,1) or not win_contract("relief_lab",lab_plan) or not win_contract("relief_pump",pump_plan):
 		quit(1)
 		return
-	check(ui.campaign_finish.is_visible_in_tree() and not ui.next_chapter.visible and ui.checkpoint.progress.completed.size()==3,"all three relief contracts complete and no looping continuation")
+	check(ui.campaign_finish.is_visible_in_tree() and ui.next_chapter.visible and ui.next_chapter.text.contains("Каналы") and ui.checkpoint.progress.completed.size()==3,"all Relief contracts complete and unlock Canals")
 	var last := FileAccess.get_file_as_string(relief)
 	check(FileAccess.get_file_as_string(slot)==depot_bytes and Store.load_file(ui.campaign_content,relief).outcome.status=="complete","both endings durable and original bytes unchanged")
 	close_window()
@@ -179,12 +251,82 @@ func _exercise() -> void:
 	ui.next_chapter.pressed.emit()
 	check(ui.campaign_finish.is_visible_in_tree() and ui.active_chapter==ui.RELIEF and FileAccess.get_file_as_string(relief)==last,"bridge opens new ending without a reset")
 	ui.back_button.pressed.emit()
-	check(ui.relief_entry.text.contains("итог") and ui.relief_entry.has_focus(),"return goes to completed chapter")
+	viewport = await settle_size(Vector2i(800,600))
+	check(ui.relief_entry.text.contains("итог") and ui.relief_entry.has_focus() and is_inside(ui.relief_entry,viewport),"return reveals the completed second chapter")
 	ui.relief_entry.pressed.emit()
 	check(ui.active_chapter==ui.RELIEF and ui.campaign_finish.is_visible_in_tree() and FileAccess.get_file_as_string(slot)==depot_bytes,"independent endings can be reopened from menu")
+	# Absent/changing successor files never invalidate the first two chapters.
 	close_window()
-	for path in [slot,relief]:
-		check(DirAccess.remove_absolute(ProjectSettings.globalize_path(path))==OK,"remove synthetic slot")
-	await process_frame
-	print("relief_flow: 4 + 3 contracts, %d confirmed turns, protected independent slots, menu/restart: %s" % [turns,"PASS" if bad==0 else "FAIL"])
-	quit(0 if bad==0 else 1)
+	open_window("res://data/depot_relief","","res://data/absent_canals")
+	check(not ui.canals_entry.disabled and ui.canals_status.text.contains("не найден"),"absent Canals manifest is separate from route access")
+	ui.relief_entry.pressed.emit()
+	ui.next_chapter.pressed.emit()
+	check(ui.active_chapter==ui.RELIEF and ui.campaign_finish.is_visible_in_tree() and not FileAccess.file_exists(canals),"absent pack leaves the Relief ending open")
+	close_window()
+	open_window("res://data/depot_relief","","res://data/canals_trial",relief)
+	ui.canals_entry.pressed.emit()
+	check(ui.dispatch==null and ui.canals_status.text.contains("разные файлы") and FileAccess.get_file_as_string(relief)==last,"third slot cannot replace Relief bytes")
+	close_window()
+	open_window()
+	ui.relief_entry.pressed.emit()
+	for dim in [Vector2i(800,600),Vector2i(960,720)]:
+		var rect := await settle_size(dim)
+		check(is_inside(ui.next_chapter,rect) and ui.next_chapter.has_focus(),"Relief → Canals action reachable at "+str(dim))
+	write_file(canals,corrupted)
+	ui.next_chapter.pressed.emit()
+	check(ui.active_chapter==ui.RELIEF and ui.bridge_status.text.contains("повреждён") and FileAccess.get_file_as_string(canals)==corrupted,"corrupt Canals slot is not recreated")
+	write_file(canals,last)
+	ui.next_chapter.pressed.emit()
+	check(ui.active_chapter==ui.RELIEF and ui.bridge_status.text.contains("другой кампании"),"Relief save cannot substitute for Canals")
+	cleanup([canals])
+	write_file(slot,corrupted)
+	ui.next_chapter.pressed.emit()
+	check(ui.active_chapter==ui.RELIEF and ui.bridge_status.text.contains("Депо") and not FileAccess.file_exists(canals),"grandparent checked on real bridge click")
+	close_window()
+	open_window()
+	check(ui.canals_entry.disabled and not ui.chapter_cache.has(ui.CANALS),"grandparent failure hides even a valid immediate predecessor")
+	ui.canals_entry.pressed.emit()
+	check(not FileAccess.file_exists(canals),"direct continuation cannot bypass grandparent")
+	write_file(slot,depot_bytes)
+	close_window()
+	open_window()
+	check(not ui.canals_entry.disabled and ui.canals_entry.text.contains("Начать"),"menu offers Canals after both verified endings")
+	ui.relief_entry.pressed.emit()
+	ui.next_chapter.pressed.emit()
+	if not check(ui.active_contract_id=="canals_crossing" and ui.active_chapter==ui.CANALS and FileAccess.file_exists(canals),"bridge creates only third slot and opens the actual playable map"):
+		quit(1)
+		return
+	await check_canals_layout()
+	var plan := canals_plan()
+	if phase=="canals-prepare":
+		if not press_turn(plan[0]) or not press_turn(plan[1]):
+			quit(1)
+			return
+		# A preview without Confirm must not carry over to another process.
+		var pick: int = ui.dispatch.options.find(plan[2][0])
+		if check(pick>=0,"third-turn draft offered"):
+			ui.dispatch.select.select(pick)
+			ui.dispatch.add.pressed.emit()
+			ui.dispatch.preview_button.pressed.emit()
+			check(not ui.dispatch.draft.is_empty() and not ui.dispatch.projected.is_empty(),"third-turn preview remains unconfirmed")
+		check(FileAccess.get_file_as_string(slot)==depot_bytes and FileAccess.get_file_as_string(relief)==last,"Canals entry leaves prior endings byte-identical")
+		close_window()
+		await conclude("Canals restart prepare")
+		return
+	if not win_contract("canals_crossing",plan):
+		quit(1)
+		return
+	var canals_last := FileAccess.get_file_as_string(canals)
+	check(ui.checkpoint.outcome.status=="complete" and not ui.next_chapter.visible,"third chapter ends cleanly")
+	for dim in [Vector2i(800,600),Vector2i(960,720)]:
+		var rect := await settle_size(dim)
+		check(is_inside(ui.campaign_finish,rect) and is_inside(ui.back_button,rect),"Canals ending fits "+str(dim))
+	ui.back_button.pressed.emit()
+	var menu_rect := await settle_size(Vector2i(800,600))
+	check(ui.canals_entry.has_focus() and is_inside(ui.canals_entry,menu_rect),"third menu entry remains focused and visible")
+	ui.canals_entry.pressed.emit()
+	check(ui.active_chapter==ui.CANALS and ui.campaign_finish.is_visible_in_tree() and FileAccess.get_file_as_string(canals)==canals_last,"third ending reopened read-only")
+	check(FileAccess.get_file_as_string(slot)==depot_bytes and FileAccess.get_file_as_string(relief)==last,"first two final slots byte-for-byte unchanged after all 8 contracts")
+	close_window()
+	cleanup([slot,relief,canals])
+	await conclude("chapter_flow: 4 + 3 + 1 contracts, %d confirmed turns, protected independent slots" % turns)

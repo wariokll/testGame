@@ -218,7 +218,7 @@ func _build_ui() -> void:
 	graph.custom_minimum_size = Vector2(376,213)
 	graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pan.add_child(graph)
-	legend = _label(map_card,"Стрелка: поток   ·   Пунктир ×: разрыв   ·   На линии: занято / ёмкость. Остров не связан с действующим генератором, но может питаться от резерва.",13,DIM,true)
+	legend = _label(map_card,"Стрелка: поток · ×: нет ёмкости · рычаг: выключено · △: недопоставка. На линии: занято / ёмкость. Б: заряд / запас. Остров может питаться от резерва.",13,DIM,true)
 	var details := _button(map_card,"Ведомость узлов и связей",_toggle_ledger)
 	details.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	ledger = _label(map_card,"",14,INK,true)
@@ -500,7 +500,7 @@ func _refresh() -> void:
 	var limit := int(spec.get("horizon",0))
 	turn_tag.text = "ХОД   %02d" % turn + ("  /  %02d" % limit if limit > 0 else "")
 	graph_heading.text = "ПРОГНОЗ   /   ХОД %02d" % shown.turn if projected_ok else "СХЕМА   /   ПОДТВЕРЖДЕНО"
-	graph.display(shown,names,presentation.get("positions",{}),projected_ok)
+	graph.display(shown,names,presentation.get("positions",{}),projected_ok,spec)
 	var details := []
 	for n in shown.get("nodes",{}).values():
 		var energy := "выработка %d" % n.supply if n.supply>0 else "транзит"

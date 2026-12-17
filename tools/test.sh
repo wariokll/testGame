@@ -26,3 +26,4 @@ godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- restart-prepare
 "$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- restart-resume
 python3 "$root/tests/campaign_concurrency.py" "$godot"
+"$godot" --headless --path "$root/game" --script "$root/tests/diagram_art.gd"

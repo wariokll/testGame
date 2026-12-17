@@ -39,7 +39,15 @@ func _exercise() -> void:
 		announced.clear()
 		for batch in matrix.plans[entry.plan]:
 			for command in batch:
-				_expect(screen.queue_command(command), run+": пульт отклонил команду "+str(command))
+				var selected: Dictionary = command.duplicate(true)
+				if selected.kind == "priority":
+					selected.value = int(selected.value)
+				var item: int = screen.options.find(selected)
+				if _expect(item>=0 and not screen.add.disabled,run+": действие отсутствует в пульте "+str(command)):
+					var count: int = screen.draft.size()
+					screen.select.select(item)
+					screen.add.pressed.emit()
+					_expect(screen.draft.size()==count+1,run+": кнопка не добавила действие")
 			var original: Dictionary = screen.state.duplicate(true)
 			screen.preview_button.pressed.emit()
 			if not _expect(not screen.commit_button.disabled and screen.state==original,run+": предпросмотр"):

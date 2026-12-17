@@ -39,7 +39,7 @@ func _exercise() -> void:
 	ui.preview_button.pressed.emit()
 	ui.commit_button.pressed.emit()
 	expect(ui.state.turn==1 and confirmed.size()==1,"wait advances once")
-	expect(ui.forecast.text.contains("ёмкость связи → 0"),"published disruption")
+	expect(ui.forecast.text.contains("обрыв «Основной ввод»"),"published disruption")
 	ui.preview_button.pressed.emit()
 	expect(ui.report_text.text.contains("основной ввод оборван"),"event distinguished from player's switch")
 	ui.commit_button.pressed.emit()

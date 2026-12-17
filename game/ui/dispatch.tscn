@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://ui/dispatch.gd" id="1"]
 
-[node name="Dispatch" type="Control"]
+[node name="Dispatch" type="Control" unique_id=297055161]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

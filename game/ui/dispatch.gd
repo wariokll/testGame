@@ -29,6 +29,10 @@ var options: Array = []
 var names: Dictionary = {}
 
 var layout: BoxContainer
+var body_scroll: ScrollContainer
+var dock_row: BoxContainer
+var dock_heading: Label
+var dock_summary: Label
 var title_label: Label
 var kicker: Label
 var brief: Label
@@ -69,7 +73,9 @@ func _ready() -> void:
 
 func _fit() -> void:
 	if layout != null:
-		layout.vertical = size.x < 970
+		layout.vertical = size.x < 720
+		dock_row.vertical = size.x < 640
+		graph.custom_minimum_size.y = 213 if size.y < 650 else 248
 
 func _reset_contract() -> void:
 	evaluator = null
@@ -154,24 +160,29 @@ func _build_ui() -> void:
 	bg.color = BG
 	add_child(bg)
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var scroll := ScrollContainer.new()
-	add_child(scroll)
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.follow_focus = true
+	var shell := _v(self,0)
+	shell.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	body_scroll = ScrollContainer.new()
+	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	# Keep column widths while changing report text or opening the ledger.
+	body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	body_scroll.follow_focus = true
+	shell.add_child(body_scroll)
 	var edge := MarginContainer.new()
 	edge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(edge)
+	body_scroll.add_child(edge)
 	for key in ["margin_left","margin_right","margin_top","margin_bottom"]:
-		edge.add_theme_constant_override(key,18)
-	var page := _v(edge,10)
+		edge.add_theme_constant_override(key,12)
+	var page := _v(edge,6)
 	var brand := HBoxContainer.new()
 	page.add_child(brand)
 	var wordmark := _label(brand,"К О Н Т У Р",21,MINT)
 	wordmark.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	turn_tag = _label(brand,"",15,GOLD)
 	kicker = _label(page,"",12,DIM)
-	title_label = _label(page,"",31,INK,true)
-	brief = _label(page,"",16,DIM,true)
+	title_label = _label(page,"",26,INK,true)
+	brief = _label(page,"",14,DIM,true)
 
 	layout = BoxContainer.new()
 	layout.add_theme_constant_override("separation",12)
@@ -187,7 +198,7 @@ func _build_ui() -> void:
 	pan.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	map_card.add_child(pan)
 	graph = Diagram.new()
-	graph.custom_minimum_size = Vector2(504,300)
+	graph.custom_minimum_size = Vector2(376,213)
 	graph.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pan.add_child(graph)
 	legend = _label(map_card,"Стрелка: поток   ·   Пунктир ×: разрыв   ·   На линии: занято / ёмкость. Остров не связан с действующим генератором, но может питаться от резерва.",13,DIM,true)
@@ -195,14 +206,10 @@ func _build_ui() -> void:
 	details.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	ledger = _label(map_card,"",14,INK,true)
 	ledger.hide()
-	var watch := _panel(left)
-	_label(watch,"БЛИЖАЙШЕЕ СОБЫТИЕ",12,GOLD)
-	forecast = _label(watch,"",15,INK,true)
 
 	var right := _panel(layout)
 	right.custom_minimum_size.x = 244
 	_label(right,"ПУЛЬТ ДИСПЕТЧЕРА",13,MINT)
-	objective_label = _label(right,"",14,DIM,true)
 	plan_label = _label(right,"",18,INK,true)
 	select = OptionButton.new()
 	select.fit_to_longest_item = false
@@ -215,13 +222,39 @@ func _build_ui() -> void:
 	undo = _button(row,"Отменить",undo_last)
 	for btn in [add,undo]:
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_child(HSeparator.new())
+	_label(right,"ОПУБЛИКОВАННЫЕ СОБЫТИЯ",12,GOLD)
+	forecast = _label(right,"",14,INK,true)
 	plan_items = _label(right,"",14,DIM,true)
-	preview_button = _button(right,"1   Предпросмотр",preview_turn)
-	commit_button = _button(right,"2   Подтвердить ход",confirm_turn,true)
+	objective_label = _label(right,"",14,DIM,true)
 	right.add_child(HSeparator.new())
 	report_title = _label(right,"",14,GOLD)
 	report_text = _label(right,"",15,INK,true)
 	restart_button = _button(right,"Начать контракт заново",_reset_contract)
+
+	# Sibling of the scroller: the player can read the immediate forecast and
+	# accept from any scroll position, while the full report stays in the body.
+	var dock := PanelContainer.new()
+	dock.add_theme_stylebox_override("panel",_box(SURFACE,BORDER,9,0))
+	shell.add_child(dock)
+	dock_row = BoxContainer.new()
+	dock_row.add_theme_constant_override("separation",10)
+	dock.add_child(dock_row)
+	var immediate := _v(dock_row,2)
+	immediate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dock_heading = _label(immediate,"",12,GOLD)
+	dock_heading.clip_text = true
+	dock_heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	dock_summary = _label(immediate,"",13,INK,true)
+	dock_summary.max_lines_visible = 2
+	dock_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	dock_summary.custom_minimum_size.y = 41
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+	buttons.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dock_row.add_child(buttons)
+	preview_button = _button(buttons,"Предпросмотр",preview_turn)
+	commit_button = _button(buttons,"Подтвердить ход",confirm_turn,true)
 
 func _toggle_ledger() -> void:
 	ledger.visible = not ledger.visible
@@ -287,7 +320,7 @@ func confirm_turn() -> void:
 	state = actual.state
 	history.append(state.duplicate(true))
 	outcome = _evaluate(history)
-	summary = _result_text(actual,outcome)
+	summary = _result_text(actual,outcome,_served_at_alerts(history))
 	draft.clear()
 	projected.clear()
 	_refresh()
@@ -331,13 +364,35 @@ func _evaluate(trail: Array) -> Dictionary:
 		return evaluator.evaluate(spec, trail)
 	return {"status":"lost","reason":"Проверка целей контракта недоступна."}
 
-func _result_text(result: Dictionary, verdict: Dictionary) -> String:
+## Only an exact served_at checkpoint in an observed snapshot can be
+## called missed here. This neither scores the mission nor guesses at plans
+## for future turns / aggregate thresholds.
+func _served_at_alerts(trail: Array) -> PackedStringArray:
+	var alerts := PackedStringArray()
+	var goals = spec.get("objectives",[])
+	if typeof(goals) != TYPE_ARRAY:
+		return alerts
+	for goal in goals:
+		if typeof(goal) != TYPE_DICTIONARY or goal.get("kind") != "served_at":
+			continue
+		for snapshot in trail:
+			if snapshot.turn == int(goal.get("turn",0)) and snapshot.turn > 0 and snapshot.nodes.has(goal.get("node","")):
+				var count: int = snapshot.nodes[goal.node].served
+				var required := int(goal.get("min",0))
+				if count < required:
+					alerts.append("Окно хода %d: %s, %d из %d ед. Подача позже не засчитывается в это окно." % [snapshot.turn,_name(goal.node),count,required])
+				break
+	return alerts
+
+func _result_text(result: Dictionary, verdict: Dictionary, windows := PackedStringArray()) -> String:
 	var lines := []
 	if verdict.status != "active":
 		var reason: String = verdict.reason
 		for id in names:
 			reason = reason.replace("«%s»" % id, "«%s»" % _name(id))
 		lines.append(reason)
+	else:
+		lines.append_array(windows)
 	# Lead with the outcome, not the allocator's chronological trace. Node/line
 	# details remain available in the ledger even on a long dispatch.
 	var fully_served := 0
@@ -358,23 +413,43 @@ func _result_text(result: Dictionary, verdict: Dictionary) -> String:
 		if n.demand>0 and n.served == n.demand:
 			fully_served += 1
 	if fully_served > 0:
-		lines.append("Служб с полным питанием: %d." % fully_served)
+		lines.append("Полное питание в этом ходе: %d служб." % fully_served)
 	for event in result.events:
 		if event.kind == "charge":
 			lines.append("%s: заряд +%d, запас %d/%d." % [_name(event.id),event.amount,event.charge,event.capacity])
 		elif event.kind == "discharge":
 			lines.append("%s: из резерва в узел «%s» подано %d ед." % [_name(event.id),_name(event.to),event.amount])
-	return "\n".join(lines) if not lines.is_empty() else "Сеть рассчитана, нарушений нет."
+	return "\n".join(lines) if not lines.is_empty() else "Ход %d: поставок службам нет." % result.state.turn
 
 func _next_event() -> String:
-	var lines := []
+	var next := int(state.get("turn",0)) + 1
+	var immediate := PackedStringArray()
+	var outages := PackedStringArray()
+	var outage_turn := 0
+	var horizon := int(spec.get("horizon",0))
 	for ev in state.get("timeline",[]):
-		if int(ev.turn)==int(state.turn)+1:
-			var field: String = {"supply":"выработка","demand":"спрос","capacity":"ёмкость связи"}.get(ev.kind,str(ev.kind))
-			lines.append("%s: %s → %s" % [_name(ev.id),field,ev.value])
-	if lines.is_empty():
-		return "Ход %d: новых событий нет." % (state.get("turn",0)+1)
-	return "Ход %d: %s." % [state.turn+1,"; ".join(lines)]
+		var scheduled := int(ev.turn)
+		var is_outage: bool = ev.kind == "capacity" and ev.value == 0
+		if scheduled == next:
+			if is_outage:
+				immediate.append("обрыв «%s»" % _name(ev.id))
+			else:
+				var field: String = {"supply":"выработка","demand":"спрос","capacity":"ёмкость связи"}.get(ev.kind,str(ev.kind))
+				immediate.append("%s: %s → %s" % [_name(ev.id),field,ev.value])
+		elif scheduled > next and is_outage and (horizon == 0 or scheduled <= horizon):
+			if outage_turn == 0 or scheduled < outage_turn:
+				outage_turn = scheduled
+				outages.clear()
+			if scheduled == outage_turn:
+				outages.append("«%s»" % _name(ev.id))
+	var text := ""
+	if not immediate.is_empty():
+		text = "Ход %d: %s." % [next,"; ".join(immediate)]
+	if not outages.is_empty():
+		if not text.is_empty():
+			text += "\n"
+		text += "Плановый обрыв, ход %d: %s." % [outage_turn,", ".join(outages)]
+	return text if not text.is_empty() else "Ход %d: новых событий нет." % next
 
 func _objectives_text() -> String:
 	var lines := []
@@ -445,8 +520,11 @@ func _refresh() -> void:
 		var candidate := history.duplicate()
 		candidate.append(projected.state)
 		var verdict := _evaluate(candidate)
+		var alerts := _served_at_alerts(candidate)
 		report_title.text = {"active":"ПРОГНОЗ","won":"ПРОГНОЗ: ПОБЕДА","lost":"ПРОГНОЗ: ПОРАЖЕНИЕ"}[verdict.status]
-		report_text.text = _result_text(projected,verdict)
+		if verdict.status == "active" and not alerts.is_empty():
+			report_title.text = "ПРОГНОЗ: ПРОПУСК ОКНА"
+		report_text.text = _result_text(projected,verdict,alerts)
 	elif not projected.is_empty():
 		report_title.text = "ПЛАН НЕ ПРИНЯТ"
 		report_text.text = str(projected.error)
@@ -455,4 +533,8 @@ func _refresh() -> void:
 		report_text.text = summary
 	else:
 		report_title.text = "ОЖИДАНИЕ ПЛАНА"
-		report_text.text = "Предпросмотр покажет последствия. Ход начнётся только после подтверждения."
+		var alerts := _served_at_alerts(history)
+		report_text.text = "Предпросмотр покажет последствия. Ход начнётся только после подтверждения." if alerts.is_empty() else "\n".join(alerts)
+	dock_heading.text = report_title.text
+	dock_summary.text = report_text.text.get_slice("\n",0)
+	dock_summary.tooltip_text = report_text.text

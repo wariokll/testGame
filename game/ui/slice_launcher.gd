@@ -11,6 +11,7 @@ const DEPOT := "depot_v1"
 const RELIEF := "depot_relief_v1"
 const CANALS := "canals_v1"
 const RELAY := "canals_relay_trial_v1"
+const OUTAGE := "canals_outage_trial_v1"
 # Insert new descriptors after their prerequisite for catalog order.
 # Later chapters amend the route, not a deployed manifest or its save hash.
 const CHAPTERS := {
@@ -22,6 +23,8 @@ const CHAPTERS := {
 		"slot":"user://contour_canals.json", "after":RELIEF, "count":1, "finish":"Контракт в Каналах выполнен"},
 	RELAY: {"name":"Три створки", "directory":"res://data/canals_relay_trial", "manifest":"manifest.json",
 		"slot":"user://contour_canals_relay_trial.json", "after":CANALS, "count":1, "finish":"Сигнал доставлен в срок"},
+	OUTAGE: {"name":"Ремонтный рейс", "directory":"res://data/canals_outage_trial", "manifest":"manifest.json",
+		"slot":"user://contour_canals_outage_trial.json", "after":RELAY, "count":2, "finish":"Ремонтный рейс завершён"},
 }
 const STATUS := "Диагностический прототип, не часовой срез"
 const CATALOG := [

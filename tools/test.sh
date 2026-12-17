@@ -39,3 +39,7 @@ GODOT_BIN="$godot" python3 "$root/tools/canals_generator.py" verify
 "$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- relay-prepare
 "$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- relay-resume
 "$godot" --headless --path "$root/game" --script "$root/tests/catalog_signs.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/canals_outage_episode.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- outage-prefix
+"$godot" --headless --path "$root/game" --script "$root/tests/outage_flow.gd" -- outage-prepare
+"$godot" --headless --path "$root/game" --script "$root/tests/outage_flow.gd" -- outage-resume

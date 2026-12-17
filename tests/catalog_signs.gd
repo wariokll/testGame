@@ -95,6 +95,11 @@ func _exercise() -> void:
 			var title: Label=card.get_child(1)
 			var area:=Art.district_area(panel,eyebrow,title)
 			var paint_list := Art.district_ops(id,area)
+			if id==app.OUTAGE and not Art.DISTRICTS.has(id):
+				check(paint_list.is_empty() and not panel.has_meta("catalog_sign") and panel.get_child_count()==1,
+					str(viewport)+": undecorated fifth card uses the non-interactive fallback")
+				check(is_equal_approx(action.size.y,42.),str(viewport)+": fifth card keeps the same action target")
+				continue
 			check(panel.get_meta("catalog_sign","")==id and paint_list.size()>2,str(viewport)+": attached correct sign "+id)
 			check(panel.get_child_count()==1 and area.position.x>Art.ink_end(title,panel)+10.,str(viewport)+": no overlay controls and leaves name alone "+id)
 			check(area.end.y<action.global_position.y-panel.global_position.y,str(viewport)+": mark clear of action "+id)

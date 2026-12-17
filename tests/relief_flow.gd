@@ -6,6 +6,7 @@ var slot := "user://flow_depot_%d_%d.json" % [OS.get_process_id(),Time.get_ticks
 var relief := slot.replace("flow_depot","flow_relief")
 var canals := slot.replace("flow_depot","flow_canals")
 var relay := slot.replace("flow_depot","flow_relay")
+var outage := slot.replace("flow_depot","flow_outage")
 var ui
 var bad := 0
 var turns := 0
@@ -27,6 +28,7 @@ func open_window(directory := "res://data/depot_relief", relief_slot := "", cana
 	ui.canals_directory = canals_dir
 	ui.canals_save_path = canals if canals_slot.is_empty() else canals_slot
 	ui.chapter_slot_overrides[ui.RELAY] = relay if relay_slot.is_empty() else relay_slot
+	ui.chapter_slot_overrides[ui.OUTAGE] = outage
 	if not relay_dir.is_empty():
 		ui.chapter_directory_overrides[ui.RELAY] = relay_dir
 	root.add_child(ui)
@@ -127,7 +129,9 @@ func resume_relay() -> void:
 	if not win_contract("canals_relay_signal",relay_plan(),2):
 		quit(1)
 		return
-	check(ui.checkpoint.outcome.status=="complete" and ui.campaign_finish.is_visible_in_tree() and not ui.next_chapter.visible,"fourth chapter ends without a false successor")
+	check(ui.checkpoint.outcome.status=="complete" and ui.campaign_finish.is_visible_in_tree() and ui.next_chapter.visible
+		and ui.next_chapter.text.contains("Ремонтный рейс") and not FileAccess.file_exists(outage),
+		"Relay ending remains complete and offers the next without starting it")
 	var completed := FileAccess.get_file_as_bytes(relay)
 	for dim in [Vector2i(800,600),Vector2i(960,720),Vector2i(1366,768)]:
 		var bounds := await settle_size(dim)
@@ -253,7 +257,7 @@ func _exercise() -> void:
 	root.size = Vector2i(800,600)
 	var args := OS.get_cmdline_user_args()
 	var phase := "" if args.is_empty() else args[0]
-	if phase in ["relay-prepare","relay-resume"]:
+	if phase in ["relay-prepare","relay-resume","outage-prefix"]:
 		var xdg := OS.get_environment("XDG_DATA_HOME")
 		if xdg.is_empty() or not OS.get_user_data_dir().begins_with(xdg.trim_suffix("/")+"/"):
 			push_error("Relay resume smoke requires a separate XDG_DATA_HOME")
@@ -265,7 +269,8 @@ func _exercise() -> void:
 		relief = "user://chapter_process_relief.json"
 		canals = "user://chapter_process_canals.json"
 		relay = "user://chapter_process_relay.json"
-		if phase not in ["restart-prepare","restart-resume","canals-prepare","canals-resume","relay-prepare","relay-resume"]:
+		outage = "user://chapter_process_outage.json"
+		if phase not in ["restart-prepare","restart-resume","canals-prepare","canals-resume","relay-prepare","relay-resume","outage-prefix"]:
 			push_error("unknown test phase")
 			quit(2)
 			return
@@ -479,6 +484,20 @@ func _exercise() -> void:
 	check(FileAccess.get_file_as_string(slot)==depot_bytes and FileAccess.get_file_as_string(relief)==last,"first two final slots byte-for-byte unchanged after all 8 contracts")
 	if phase=="relay-prepare":
 		await prepare_relay(corrupted)
+		return
+	if phase=="outage-prefix":
+		# Reuse the real UI route through Depot, Relief and Canals above.
+		# This phase leaves all four finished slots for the separate
+		# maintenance test, but never opens/creates the fifth one.
+		ui.next_chapter.pressed.emit()
+		if not win_contract("canals_relay_signal",relay_plan()):
+			quit(1)
+			return
+		check(ui.active_chapter==ui.RELAY and ui.checkpoint.outcome.status=="complete"
+			and ui.next_chapter.visible and ui.next_chapter.text.contains("Ремонтный рейс")
+			and not FileAccess.file_exists(outage),"four genuine prior endings, no fifth save yet")
+		close_window()
+		await conclude("Outage prefix: four prior chapters")
 		return
 	close_window()
 	cleanup([slot,relief,canals])

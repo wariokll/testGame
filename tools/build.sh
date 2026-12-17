@@ -67,8 +67,17 @@ func _exercise() -> void:
 	menu.canals_save_path = canals_slot
 	var relay_slot := slot.replace(".json", "_relay.json")
 	menu.chapter_slot_overrides[menu.RELAY] = relay_slot
+	var outage_slot := slot.replace(".json", "_outage.json")
+	menu.chapter_slot_overrides[menu.OUTAGE] = outage_slot
 	root.add_child(menu)
 	await process_frame
+	var outage: Dictionary = menu._prepare_chapter(menu.OUTAGE)
+	var outage_maps: Dictionary = outage.get("content", {}).get("specs", {})
+	if not _require(outage.get("ok", false) and outage_maps.size() == 2 and
+			outage_maps.has("canals_outage_reserve") and outage_maps.has("canals_outage_orders") and
+			menu.chapter_entries[menu.OUTAGE].button.disabled and not FileAccess.file_exists(outage_slot),
+			"packed Outage maps and locked untouched slot"):
+		return
 	var relay: Dictionary = menu._prepare_chapter(menu.RELAY)
 	if not _require(relay.get("ok", false) and relay.get("content", {}).get("specs", {}).has("canals_relay_signal") and
 			menu.chapter_entries[menu.RELAY].button.disabled and not FileAccess.file_exists(relay_slot),
@@ -104,7 +113,7 @@ func _exercise() -> void:
 		return
 	if not _require(DirAccess.remove_absolute(ProjectSettings.globalize_path(slot)) == OK, "clear isolated slot"):
 		return
-	print("depot_pack_probe: 4 Depot, 3 Relief, 1 Canals and 1 Three Gates contract, entry/return/resume: PASS")
+	print("depot_pack_probe: 4 Depot, 3 Relief, 1 Canals, 1 Three Gates, 2 Outage contracts, entry/return/resume: PASS")
 	menu.queue_free()
 	await process_frame
 	quit(0)
@@ -122,7 +131,7 @@ for target in linux windows; do
     (cd "$stage"; run_logged "$tmp/pack-$target.log" timeout 30s "$godot" --headless --main-pack "$stage/Contour.pck" --script "$root/game/ui/slice_launcher_smoke.gd")
     grep -Fq '6 contracts, repeat/back and validation: PASS' "$tmp/pack-$target.log" || { echo 'Missing pack smoke success marker' >&2; exit 1; }
     (cd "$stage"; run_logged "$tmp/depot-$target.log" timeout 30s "$godot" --headless --main-pack "$stage/Contour.pck" --script "$tmp/depot_pack_probe.gd")
-    grep -Fq '4 Depot, 3 Relief, 1 Canals and 1 Three Gates contract, entry/return/resume: PASS' "$tmp/depot-$target.log" || { echo 'Missing Depot pack probe success marker' >&2; exit 1; }
+    grep -Fq '4 Depot, 3 Relief, 1 Canals, 1 Three Gates, 2 Outage contracts, entry/return/resume: PASS' "$tmp/depot-$target.log" || { echo 'Missing Depot pack probe success marker' >&2; exit 1; }
     if [[ $target == linux ]]; then
         # The actual unmodified release binary finds its adjacent PCK, no editor or source tree.
         (cd "$stage"; run_logged "$tmp/launch.log" timeout 30s "./$exe" --headless --quit-after 12)
@@ -130,7 +139,7 @@ for target in linux windows; do
     cp "$root"/docs/licenses/Godot-{COPYRIGHT,LICENSE}.txt "$stage/licenses/"
     cp "$root/docs/LICENSES.md" "$stage/LICENSES.md"
     cp "$root/docs/CAMPAIGN_SAVE.md" "$stage/CAMPAIGN_SAVE.md"
-    printf 'Контур · Депо, Дежурная бригада, Каналы, Три створки и диагностические контракты\n\nРаспакуйте архив целиком. Запуск: %s\nContour.pck должен находиться рядом. Установщик не нужен.\n' "$exe" > "$stage/START.txt"
+    printf 'Контур · Депо, Дежурная бригада, Каналы, Три створки, Ремонтный рейс и диагностика\n\nРаспакуйте архив целиком. Запуск: %s\nContour.pck должен находиться рядом. Установщик не нужен.\n' "$exe" > "$stage/START.txt"
     if [[ $target == linux ]]; then printf 'Если распаковщик сбросил права: chmod +x Contour.x86_64 && ./Contour.x86_64\n' >> "$stage/START.txt"; fi
     # Stable archive ordering, modes and timestamps (no paths or metadata from host FS).
     python3 - "$stage" "$tmp/Contour-$target-x64.zip" <<'PY'

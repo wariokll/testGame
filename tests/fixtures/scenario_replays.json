@@ -1,0 +1,396 @@
+{
+  "schema_version": 1,
+  "plans": {
+    "reserve_intake": [
+      [
+        {
+          "kind": "switch",
+          "id": "starter",
+          "value": true
+        },
+        {
+          "kind": "buffer",
+          "id": "intake",
+          "value": "charge"
+        }
+      ],
+      [
+        {
+          "kind": "buffer",
+          "id": "intake",
+          "value": "discharge"
+        }
+      ]
+    ],
+    "reserve_clinic": [
+      [
+        {
+          "kind": "switch",
+          "id": "starter",
+          "value": true
+        },
+        {
+          "kind": "buffer",
+          "id": "clinic",
+          "value": "charge"
+        }
+      ],
+      [
+        {
+          "kind": "buffer",
+          "id": "clinic",
+          "value": "discharge"
+        }
+      ]
+    ],
+    "pump_first": [
+      [
+        {
+          "kind": "priority",
+          "id": "pump",
+          "value": 3
+        }
+      ],
+      [
+        {
+          "kind": "priority",
+          "id": "pump",
+          "value": 1
+        }
+      ]
+    ],
+    "hall_first": [
+      [],
+      [
+        {
+          "kind": "priority",
+          "id": "pump",
+          "value": 3
+        }
+      ]
+    ],
+    "isolate_first": [
+      [
+        {
+          "kind": "switch",
+          "id": "section",
+          "value": false
+        },
+        {
+          "kind": "buffer",
+          "id": "clinic",
+          "value": "charge"
+        }
+      ],
+      [
+        {
+          "kind": "switch",
+          "id": "bypass",
+          "value": true
+        },
+        {
+          "kind": "buffer",
+          "id": "clinic",
+          "value": "discharge"
+        }
+      ]
+    ],
+    "bypass_first": [
+      [
+        {
+          "kind": "switch",
+          "id": "bypass",
+          "value": true
+        }
+      ],
+      []
+    ]
+  },
+  "cases": [
+    {
+      "scenario": "reserve_a",
+      "plan": "reserve_intake",
+      "expect": {
+        "won": true,
+        "served": {
+          "clinic": [
+            0,
+            2
+          ]
+        },
+        "loss": 0,
+        "actions": 3,
+        "charged": 2,
+        "discharged": 2,
+        "held": 0,
+        "shortage_witnesses": []
+      }
+    },
+    {
+      "scenario": "reserve_a",
+      "plan": "reserve_clinic",
+      "expect": {
+        "won": false,
+        "served": {
+          "clinic": [
+            0,
+            0
+          ]
+        },
+        "loss": 2,
+        "actions": 3,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0,
+        "shortage_witnesses": [
+          "2:clinic:supply:"
+        ]
+      }
+    },
+    {
+      "scenario": "reserve_b",
+      "plan": "reserve_intake",
+      "expect": {
+        "won": false,
+        "served": {
+          "clinic": [
+            0,
+            0
+          ]
+        },
+        "loss": 2,
+        "actions": 3,
+        "charged": 2,
+        "discharged": 0,
+        "held": 2,
+        "shortage_witnesses": [
+          "2:clinic:outage:bridge"
+        ]
+      }
+    },
+    {
+      "scenario": "reserve_b",
+      "plan": "reserve_clinic",
+      "expect": {
+        "won": true,
+        "served": {
+          "clinic": [
+            0,
+            2
+          ]
+        },
+        "loss": 0,
+        "actions": 3,
+        "charged": 2,
+        "discharged": 2,
+        "held": 0,
+        "shortage_witnesses": []
+      }
+    },
+    {
+      "scenario": "priority_a",
+      "plan": "pump_first",
+      "expect": {
+        "won": true,
+        "served": {
+          "pump": [
+            3,
+            1
+          ],
+          "hall": [
+            0,
+            2
+          ]
+        },
+        "loss": 4,
+        "actions": 2,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0,
+        "shortage_witnesses": [
+          "1:hall:supply:",
+          "2:pump:supply:"
+        ]
+      }
+    },
+    {
+      "scenario": "priority_a",
+      "plan": "hall_first",
+      "expect": {
+        "won": false,
+        "served": {
+          "pump": [
+            1,
+            3
+          ],
+          "hall": [
+            2,
+            0
+          ]
+        },
+        "loss": 4,
+        "actions": 1,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0,
+        "shortage_witnesses": [
+          "1:pump:supply:",
+          "2:hall:supply:"
+        ]
+      }
+    },
+    {
+      "scenario": "priority_b",
+      "plan": "pump_first",
+      "expect": {
+        "won": false,
+        "served": {
+          "pump": [
+            3,
+            1
+          ],
+          "hall": [
+            0,
+            2
+          ]
+        },
+        "loss": 4,
+        "actions": 2,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0,
+        "shortage_witnesses": [
+          "1:hall:supply:",
+          "2:pump:supply:"
+        ]
+      }
+    },
+    {
+      "scenario": "priority_b",
+      "plan": "hall_first",
+      "expect": {
+        "won": true,
+        "served": {
+          "pump": [
+            1,
+            3
+          ],
+          "hall": [
+            2,
+            0
+          ]
+        },
+        "loss": 4,
+        "actions": 1,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0,
+        "shortage_witnesses": [
+          "1:pump:supply:",
+          "2:hall:supply:"
+        ]
+      }
+    },
+    {
+      "scenario": "isolation_a",
+      "plan": "isolate_first",
+      "expect": {
+        "won": true,
+        "served": {
+          "workshop": [
+            0,
+            2
+          ],
+          "clinic": [
+            0,
+            2
+          ]
+        },
+        "loss": 2,
+        "actions": 4,
+        "charged": 2,
+        "discharged": 2,
+        "held": 0,
+        "shortage_witnesses": [
+          "1:workshop:switch:bypass"
+        ]
+      }
+    },
+    {
+      "scenario": "isolation_a",
+      "plan": "bypass_first",
+      "expect": {
+        "won": false,
+        "served": {
+          "workshop": [
+            2,
+            2
+          ],
+          "clinic": [
+            0,
+            0
+          ]
+        },
+        "loss": 2,
+        "actions": 1,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0,
+        "shortage_witnesses": [
+          "2:clinic:outage:clinic_line"
+        ]
+      }
+    },
+    {
+      "scenario": "isolation_b",
+      "plan": "isolate_first",
+      "expect": {
+        "won": false,
+        "served": {
+          "workshop": [
+            0,
+            0
+          ],
+          "clinic": [
+            0,
+            2
+          ]
+        },
+        "loss": 4,
+        "actions": 4,
+        "charged": 2,
+        "discharged": 0,
+        "held": 2,
+        "shortage_witnesses": [
+          "1:workshop:switch:bypass",
+          "2:workshop:outage:workshop_line"
+        ]
+      }
+    },
+    {
+      "scenario": "isolation_b",
+      "plan": "bypass_first",
+      "expect": {
+        "won": true,
+        "served": {
+          "workshop": [
+            2,
+            0
+          ],
+          "clinic": [
+            0,
+            2
+          ]
+        },
+        "loss": 2,
+        "actions": 1,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0,
+        "shortage_witnesses": [
+          "2:workshop:outage:workshop_line"
+        ]
+      }
+    }
+  ]
+}

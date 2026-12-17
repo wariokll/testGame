@@ -1,0 +1,74 @@
+{
+  "schema_version": 1,
+  "id": "reserve_b",
+  "title": "Депо · Запас на одну смену",
+  "briefing": "Клиника ждёт 2 единицы во вторую смену, когда генератор уже остановится. Перемычка на ремонте только в смену 2. Пусковой контакт выключен. Оба накопителя пусты.",
+  "horizon": 2,
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 2
+    },
+    {
+      "id": "intake",
+      "label": "Ввод",
+      "buffer_capacity": 2
+    },
+    {
+      "id": "clinic",
+      "label": "Клиника",
+      "buffer_capacity": 2
+    }
+  ],
+  "links": [
+    {
+      "id": "starter",
+      "label": "Пусковой контакт",
+      "a": "plant",
+      "b": "intake",
+      "capacity": 2,
+      "open": false
+    },
+    {
+      "id": "bridge",
+      "label": "Перемычка",
+      "a": "intake",
+      "b": "clinic",
+      "capacity": 2,
+      "open": true
+    }
+  ],
+  "timeline": [
+    {
+      "turn": 2,
+      "kind": "capacity",
+      "id": "bridge",
+      "value": 0
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 2
+    },
+    {
+      "turn": 2,
+      "kind": "supply",
+      "id": "plant",
+      "value": 0
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "unserved_total",
+      "max": 0
+    }
+  ]
+}

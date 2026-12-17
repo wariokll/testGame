@@ -10,3 +10,7 @@ godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --editor --import --quit
 "$godot" --headless --path "$root/game" --script "$root/tests/smoke.gd"
 "$godot" --headless --path "$root/game" --script "$root/tests/grid_sim.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/mission_eval.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/scenario_replays.gd"
+"$godot" --headless --path "$root/game" --script res://ui/dispatch_smoke.gd
+"$godot" --headless --path "$root/game" --script res://ui/dispatch_contract_smoke.gd

@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "id": "isolation_a",
+  "title": "Депо · Две бригады",
+  "briefing": "Во вторую смену отключат линию к клинике. Тогда же клинике понадобятся 2 единицы, а резервная подстанция поднимет подачу с 1 до 2. Мастерской нужны суммарно 2 единицы за обе смены. Заказ допускает потерю не более 2 единиц суммарного спроса.",
+  "horizon": 2,
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 2
+    },
+    {
+      "id": "clinic",
+      "label": "Клиника",
+      "buffer_capacity": 2
+    },
+    {
+      "id": "hub",
+      "label": "Узел мастерской"
+    },
+    {
+      "id": "reserve",
+      "label": "Подстанция",
+      "supply": 1
+    },
+    {
+      "id": "workshop",
+      "label": "Мастерская",
+      "demand": 2
+    }
+  ],
+  "links": [
+    {
+      "id": "clinic_line",
+      "label": "Линия клиники",
+      "a": "plant",
+      "b": "clinic",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "section",
+      "label": "Секционный контакт",
+      "a": "plant",
+      "b": "hub",
+      "capacity": 1,
+      "open": true
+    },
+    {
+      "id": "bypass",
+      "label": "Обход",
+      "a": "reserve",
+      "b": "hub",
+      "capacity": 2,
+      "open": false
+    },
+    {
+      "id": "workshop_line",
+      "label": "Линия мастерской",
+      "a": "hub",
+      "b": "workshop",
+      "capacity": 2,
+      "open": true
+    }
+  ],
+  "timeline": [
+    {
+      "turn": 2,
+      "kind": "capacity",
+      "id": "clinic_line",
+      "value": 0
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 2
+    },
+    {
+      "turn": 2,
+      "kind": "supply",
+      "id": "reserve",
+      "value": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "served_total",
+      "node": "workshop",
+      "min": 2
+    },
+    {
+      "kind": "unserved_total",
+      "max": 2
+    }
+  ]
+}

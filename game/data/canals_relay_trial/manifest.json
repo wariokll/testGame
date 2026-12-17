@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "id": "canals_relay_trial_v1",
+  "title": "Три створки",
+  "scenarios": [
+    "canals_relay_signal"
+  ]
+}

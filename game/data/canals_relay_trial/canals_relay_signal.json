@@ -1,0 +1,300 @@
+{
+  "schema_version": 1,
+  "id": "canals_relay_signal",
+  "title": "Три створки · Срок сигнала",
+  "briefing": "Три станции работают по очереди. В смену 1 Верхняя связана с Западом только через Восток. В смену 2 Запад остаётся в острове, в смену 3 — Восток, в финале связи между станциями нет. Адреса обязательной подачи указаны в окнах контракта. Запаса станции хватает на одну полную подачу, но энергия в другой смене не заменяет пропущенное окно.",
+  "seed": 1,
+  "horizon": 4,
+  "positions": {
+    "beacon": [
+      0.03,
+      0.06
+    ],
+    "head": [
+      0.51,
+      0.06
+    ],
+    "west": [
+      0.24,
+      0.5
+    ],
+    "east": [
+      0.74,
+      0.5
+    ],
+    "gate": [
+      0.03,
+      0.94
+    ],
+    "pump": [
+      0.51,
+      0.94
+    ],
+    "radio": [
+      0.98,
+      0.94
+    ]
+  },
+  "nodes": [
+    {
+      "buffer_capacity": 2,
+      "demand": 0,
+      "id": "head",
+      "label": "Верхняя",
+      "priority": 0,
+      "supply": 4
+    },
+    {
+      "buffer_capacity": 0,
+      "demand": 2,
+      "id": "beacon",
+      "label": "Маяк",
+      "priority": 0,
+      "supply": 0
+    },
+    {
+      "buffer_capacity": 2,
+      "demand": 0,
+      "id": "east",
+      "label": "Восток",
+      "priority": 0,
+      "supply": 0
+    },
+    {
+      "buffer_capacity": 2,
+      "demand": 0,
+      "id": "west",
+      "label": "Запад",
+      "priority": 0,
+      "supply": 0
+    },
+    {
+      "buffer_capacity": 0,
+      "demand": 0,
+      "id": "gate",
+      "label": "Шлюз",
+      "priority": 1,
+      "supply": 0
+    },
+    {
+      "buffer_capacity": 0,
+      "demand": 0,
+      "id": "pump",
+      "label": "Насос",
+      "priority": 2,
+      "supply": 0
+    },
+    {
+      "buffer_capacity": 0,
+      "demand": 0,
+      "id": "radio",
+      "label": "Связь",
+      "priority": 1,
+      "supply": 0
+    }
+  ],
+  "links": [
+    {
+      "a": "head",
+      "b": "east",
+      "capacity": 2,
+      "id": "head_east",
+      "label": "Верхняя — Восток",
+      "open": true
+    },
+    {
+      "a": "east",
+      "b": "west",
+      "capacity": 2,
+      "id": "east_west",
+      "label": "Восток — Запад",
+      "open": true
+    },
+    {
+      "a": "west",
+      "b": "head",
+      "capacity": 0,
+      "id": "west_head",
+      "label": "Запад — Верхняя",
+      "open": true
+    },
+    {
+      "a": "head",
+      "b": "beacon",
+      "capacity": 2,
+      "id": "beacon_feed",
+      "label": "Линия маяка",
+      "open": true
+    },
+    {
+      "a": "west",
+      "b": "gate",
+      "capacity": 2,
+      "id": "gate_feed",
+      "label": "Линия затвора",
+      "open": true
+    },
+    {
+      "a": "east",
+      "b": "pump",
+      "capacity": 2,
+      "id": "pump_feed",
+      "label": "Линия насоса",
+      "open": true
+    },
+    {
+      "a": "east",
+      "b": "radio",
+      "capacity": 2,
+      "id": "radio_feed",
+      "label": "Линия связи",
+      "open": true
+    }
+  ],
+  "timeline": [
+    {
+      "id": "east_west",
+      "kind": "capacity",
+      "turn": 2,
+      "value": 0
+    },
+    {
+      "id": "head",
+      "kind": "supply",
+      "turn": 2,
+      "value": 0
+    },
+    {
+      "id": "east",
+      "kind": "supply",
+      "turn": 2,
+      "value": 4
+    },
+    {
+      "id": "beacon",
+      "kind": "demand",
+      "turn": 2,
+      "value": 0
+    },
+    {
+      "id": "gate",
+      "kind": "demand",
+      "turn": 2,
+      "value": 2
+    },
+    {
+      "id": "pump",
+      "kind": "demand",
+      "turn": 2,
+      "value": 2
+    },
+    {
+      "id": "head_east",
+      "kind": "capacity",
+      "turn": 3,
+      "value": 0
+    },
+    {
+      "id": "west_head",
+      "kind": "capacity",
+      "turn": 3,
+      "value": 2
+    },
+    {
+      "id": "west",
+      "kind": "supply",
+      "turn": 3,
+      "value": 4
+    },
+    {
+      "id": "east",
+      "kind": "supply",
+      "turn": 3,
+      "value": 0
+    },
+    {
+      "id": "radio",
+      "kind": "demand",
+      "turn": 3,
+      "value": 2
+    },
+    {
+      "id": "west_head",
+      "kind": "capacity",
+      "turn": 4,
+      "value": 0
+    },
+    {
+      "id": "west",
+      "kind": "supply",
+      "turn": 4,
+      "value": 0
+    },
+    {
+      "id": "east",
+      "kind": "supply",
+      "turn": 4,
+      "value": 2
+    },
+    {
+      "id": "gate",
+      "kind": "demand",
+      "turn": 4,
+      "value": 0
+    },
+    {
+      "id": "beacon",
+      "kind": "demand",
+      "turn": 4,
+      "value": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "min": 2,
+      "node": "beacon",
+      "turn": 1
+    },
+    {
+      "kind": "served_at",
+      "min": 2,
+      "node": "gate",
+      "turn": 2
+    },
+    {
+      "kind": "served_at",
+      "min": 2,
+      "node": "pump",
+      "turn": 2
+    },
+    {
+      "kind": "served_at",
+      "min": 2,
+      "node": "gate",
+      "turn": 3
+    },
+    {
+      "kind": "served_at",
+      "min": 2,
+      "node": "radio",
+      "turn": 3
+    },
+    {
+      "kind": "served_at",
+      "min": 2,
+      "node": "beacon",
+      "turn": 4
+    },
+    {
+      "kind": "served_at",
+      "min": 2,
+      "node": "pump",
+      "turn": 4
+    },
+    {
+      "kind": "unserved_total",
+      "max": 4
+    }
+  ]
+}

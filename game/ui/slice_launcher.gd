@@ -1,14 +1,16 @@
 extends Control
-## Public entry point: saved Depot chain and independent diagnostic contracts.
+## Public entry point: saved campaign route and independent diagnostics.
 
 const Screen := preload("res://ui/dispatch.tscn")
 const NightShift := preload("res://art/night_shift.gd")
+const CatalogSigns := preload("res://art/catalog_signs.gd")
 const CORE_PATH := "res://core/grid_sim.gd"
 const MISSION_PATH := "res://core/mission_eval.gd"
 const CAMPAIGN_MODEL_PATH := "res://core/campaign_save.gd"
 const DEPOT := "depot_v1"
 const RELIEF := "depot_relief_v1"
 const CANALS := "canals_v1"
+const RELAY := "canals_relay_trial_v1"
 # Insert new descriptors after their prerequisite for catalog order.
 # Later chapters amend the route, not a deployed manifest or its save hash.
 const CHAPTERS := {
@@ -18,6 +20,8 @@ const CHAPTERS := {
 		"slot":"user://contour_depot_relief.json", "after":DEPOT, "count":3, "finish":"Задания бригады выполнены"},
 	CANALS: {"name":"Каналы", "directory":"res://data/canals_trial", "manifest":"manifest.json",
 		"slot":"user://contour_canals.json", "after":RELIEF, "count":1, "finish":"Контракт в Каналах выполнен"},
+	RELAY: {"name":"Три створки", "directory":"res://data/canals_relay_trial", "manifest":"manifest.json",
+		"slot":"user://contour_canals_relay_trial.json", "after":CANALS, "count":1, "finish":"Сигнал доставлен в срок"},
 }
 const STATUS := "Диагностический прототип, не часовой срез"
 const CATALOG := [
@@ -174,9 +178,11 @@ func _build_menu() -> void:
 	for i in range(CHAPTERS.size()):
 		var id: String = CHAPTERS.keys()[i]
 		var chapter: Dictionary = CHAPTERS[id]
-		var card := _column(_panel(col,SURFACE,BORDER,16),8)
-		_label(card,"ГЛАВА %02d  /  КОНТРАКТОВ: %02d" % [i+1,chapter.count],13,MINT)
-		_label(card,chapter.name,24,INK)
+		var plate := _panel(col,SURFACE,BORDER,16)
+		var card := _column(plate,8)
+		var eyebrow := _label(card,"ГЛАВА %02d  /  КОНТРАКТОВ: %02d" % [i+1,chapter.count],13,MINT)
+		var title := _label(card,chapter.name,24,INK)
+		CatalogSigns.attach(plate,id,eyebrow,title)
 		if id == DEPOT:
 			_label(card,"Следующий контракт открывается после победы. Игра сохраняет только подтверждённые ходы.",15,DIM)
 		var status := _label(card,"",15,INK if id==DEPOT else DIM)

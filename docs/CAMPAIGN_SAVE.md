@@ -1,6 +1,6 @@
 # Контрольная точка кампании v1
 
-`res://core/campaign_save.gd` не зависит от сцены. Пользовательские слоты: `user://contour_campaign.json` («Депо»), `user://contour_depot_relief.json` («Дежурная бригада») и `user://contour_canals.json` («Каналы»). Облака, обмена данными и телеметрии нет.
+`res://core/campaign_save.gd` не зависит от сцены. Пользовательские слоты: `user://contour_campaign.json` («Депо»), `user://contour_depot_relief.json` («Дежурная бригада»), `user://contour_canals.json` («Каналы») и `user://contour_canals_relay_trial.json` («Три створки»). Облака, обмена данными и телеметрии нет.
 
 `prepare(manifest, specs_by_id)` принимает `{schema_version:1,id:"depot_v1",scenarios:[...]}` с упорядоченными ID и словарь `{scenario_id: spec}` с ровно этим набором контрактов. Проверяет ID, сеть и цели по Grid/Mission; возвращает `{ok,content,code,error}` при успехе. SHA-256 охватывает весь нормализованный JSON манифеста и всех сценариев плюс `RULES_REVISION`. Порядок полей JSON и отступы ничего не меняют; порядок массивов и правки значений меняют хеш. Если меняется результат тех же ходов из-за алгоритма, увеличить `RULES_REVISION`. Хеш проверяет совместимость данных, не подлинность пользовательского файла.
 

@@ -35,3 +35,7 @@ python3 "$root/tests/campaign_concurrency.py" "$godot"
 "$godot" --headless --path "$root/game" --script "$root/tests/night_shift.gd"
 GODOT_BIN="$godot" python3 "$root/tools/canals_generator.py" verify
 "$godot" --headless --path "$root/game" --script "$root/tests/forecast_guide.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/canals_relay_candidate.gd" -- --isolated-slot
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- relay-prepare
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- relay-resume
+"$godot" --headless --path "$root/game" --script "$root/tests/catalog_signs.gd"

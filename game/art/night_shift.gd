@@ -1,6 +1,7 @@
 extends RefCounted
 ## Visual vocabulary for the Chassis, Surface, Instrument and Primary roles.
 ## This module owns only drawing and Control styling; no game state or input.
+const CatalogSigns := preload("res://art/catalog_signs.gd")
 const BG := Color("#0c171c")
 const SURFACE := Color("#14242c")
 const INSTRUMENT := Color("#172c35")
@@ -108,19 +109,12 @@ static func center_menu(frame: MarginContainer, viewport: Control) -> void:
 	apply.call()
 
 static func banner_art(size: Vector2) -> Array:
-	if size.x<620.0: return []
-	var x := size.x - 250.0
-	var y := size.y * .52
-	return [
-		[Vector2(x,y),Vector2(x+42,y),Vector2(x+65,y-22),Vector2(x+108,y-22),Vector2(x+128,y+18),Vector2(x+158,y+18),Vector2(x+184,y-6),Vector2(x+222,y-6)],
-		[Vector2(x+41,y+18),Vector2(x+68,y+18),Vector2(x+80,y+31),Vector2(x+172,y+31),Vector2(x+198,y+9),Vector2(x+222,y+9)],
-		[Vector2(x+60,y-31),Vector2(x+222,y-31)],
-	]
+	# Compatibility with the basic night-shift geometry proof, which only
+	# renders uniform strokes. New proofs consume the full paint list.
+	var outlines := []
+	for op: Array in CatalogSigns.hero(size):
+		if op[0]=="line": outlines.append(op[1])
+	return outlines
 
 static func _banner_trace(panel: Control) -> void:
-	var art := banner_art(panel.size)
-	for trace in art:
-		panel.draw_polyline(PackedVector2Array(trace),HERO_TRACE,1.3,true)
-	if not art.is_empty():
-		for point in [art[0][0],art[0][3],art[0][-1],art[1][0]]:
-			panel.draw_circle(point,2.4,HERO_TRACE,true,-1,true)
+	CatalogSigns.paint(panel,CatalogSigns.hero(panel.size))

@@ -55,6 +55,8 @@ var pending_checkpoint: Dictionary = {}
 var pending_action := ""
 var campaign_mode := false
 var campaign_fault := ""
+var session_stale := false
+var campaign_warning := ""
 # An alternate flat user:// slot can be selected before entering a scene.
 var campaign_save_path := "user://contour_campaign.json"
 var relief_save_path := "user://contour_depot_relief.json"
@@ -72,6 +74,7 @@ var campaign_status: Label
 var campaign_advance: Button
 var campaign_reset: Button
 var campaign_retry: Button
+var campaign_reload: Button
 var campaign_notice: PanelContainer
 var campaign_notice_text: Label
 var campaign_finish: PanelContainer
@@ -229,6 +232,7 @@ func _build_mission() -> void:
 	var notice := _column(campaign_notice,7)
 	campaign_notice_text = _label(notice,"",15,INK)
 	campaign_retry = _button(notice,"Повторить запись",_write_campaign_checkpoint,true)
+	campaign_reload = _button(notice,"Загрузить последнюю точку",_reload_campaign_checkpoint,true)
 	campaign_notice.hide()
 	campaign_finish = _panel(mission,SURFACE,BORDER,24)
 	var finish := _column(campaign_finish,10)
@@ -346,6 +350,8 @@ func _return_to_menu() -> void:
 	if campaign_mode:
 		campaign_mode = false
 		campaign_fault = ""
+		session_stale = false
+		campaign_warning = ""
 		checkpoint = {}
 		var was_relief := active_chapter == RELIEF
 		active_chapter = DEPOT
@@ -436,10 +442,12 @@ func _display_slot(id: String, record: Dictionary, entry: Button, status: Label)
 		elif record.outcome.status == "lost":
 			stage = "Поражение сохранено. Контракт можно повторить."
 		status.text = "%d / %d · %s. %s" % [record.progress.completed.size()+1,content.manifest.scenarios.size(),spec.title,stage]
+	if record.has("warning"):
+		status.text += " "+str(record.warning)
 
 func _enter_campaign(id := DEPOT) -> void:
 	var bridge: bool = campaign_mode and active_chapter == DEPOT and id == RELIEF and checkpoint.get("outcome",{}).get("status") == "complete"
-	if dispatch != null or (campaign_mode and not bridge) or not pending_checkpoint.is_empty():
+	if dispatch != null or (campaign_mode and not bridge) or not pending_checkpoint.is_empty() or session_stale:
 		return
 	if id == RELIEF:
 		# Never authorize a new chapter using button state, a count, or a stale
@@ -455,7 +463,7 @@ func _enter_campaign(id := DEPOT) -> void:
 	var current := _read_chapter_slot(id)
 	if not current.ok and current.code == "missing":
 		var content: Dictionary = chapter_cache[id]
-		current = campaign_model.save_file(content,campaign_model.new_progress(content),_slot(id))
+		current = campaign_model.save_file(content,campaign_model.new_progress(content),{},_slot(id))
 	if not current.ok:
 		if bridge:
 			bridge_status.text = "%s Сохранения не изменены." % current.error
@@ -469,6 +477,8 @@ func _enter_campaign(id := DEPOT) -> void:
 	checkpoint = current
 	campaign_mode = true
 	campaign_fault = ""
+	session_stale = false
+	campaign_warning = current.get("warning","")
 	_open_campaign_checkpoint()
 
 func _open_campaign_checkpoint() -> void:
@@ -530,9 +540,10 @@ func _sync_campaign_controls() -> void:
 	campaign_advance.text = "Завершить «%s»" % CHAPTERS[active_chapter].name if last else "Следующий контракт"
 	campaign_reset.visible = status == "lost"
 	campaign_reset.disabled = blocked
-	campaign_notice.visible = blocked
+	campaign_notice.visible = blocked or not campaign_warning.is_empty()
 	campaign_retry.visible = waiting
-	campaign_notice_text.text = campaign_fault
+	campaign_reload.visible = session_stale
+	campaign_notice_text.text = campaign_fault if blocked else campaign_warning
 	if waiting:
 		campaign_notice_text.text = "Точка не записана: %s Повторите запись. При закрытии игры останется последняя сохранённая точка." % campaign_fault
 	if dispatch != null:
@@ -575,11 +586,22 @@ func _stage_campaign_checkpoint(next: Dictionary, action: String) -> void:
 func _write_campaign_checkpoint() -> void:
 	if not campaign_mode or pending_checkpoint.is_empty():
 		return
-	var saved: Dictionary = campaign_model.save_file(campaign_content,pending_checkpoint.progress,_slot(active_chapter))
+	var saved: Dictionary = campaign_model.save_file(campaign_content,pending_checkpoint.progress,checkpoint.progress,_slot(active_chapter))
 	if not saved.ok:
 		campaign_fault = saved.error
+		if saved.code == "stale_checkpoint":
+			# Do not replay a player's decisions on a different state. This
+			# instance loses only its uncommitted candidate, never disk turns.
+			pending_checkpoint = {}
+			pending_action = ""
+			session_stale = true
+			if dispatch!=null:
+				dispatch.restore_checkpoint(checkpoint)
 		_sync_campaign_controls()
-		campaign_retry.grab_focus()
+		if session_stale:
+			campaign_reload.grab_focus()
+		else:
+			campaign_retry.grab_focus()
 		return
 	var action := pending_action
 	var retry_had_focus := campaign_retry.has_focus()
@@ -587,6 +609,7 @@ func _write_campaign_checkpoint() -> void:
 	pending_action = ""
 	campaign_fault = ""
 	checkpoint = saved
+	campaign_warning = saved.get("warning","")
 	if action == "turn":
 		_sync_campaign_controls()
 		if campaign_advance.visible:
@@ -597,3 +620,17 @@ func _write_campaign_checkpoint() -> void:
 			back_button.grab_focus()
 	else:
 		_open_campaign_checkpoint()
+
+func _reload_campaign_checkpoint() -> void:
+	if not campaign_mode or not session_stale:
+		return
+	var current := _read_chapter_slot(active_chapter)
+	if not current.ok:
+		campaign_fault = "Последняя точка не открылась: %s" % current.error
+		_sync_campaign_controls()
+		return
+	checkpoint = current
+	campaign_fault = ""
+	session_stale = false
+	campaign_warning = current.get("warning","")
+	_open_campaign_checkpoint()

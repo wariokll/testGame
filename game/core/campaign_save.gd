@@ -1,5 +1,5 @@
 extends RefCounted
-## Local, single-writer campaign checkpoints. Simulation always comes from Grid v1.
+## Local per-slot campaign checkpoints. Simulation always comes from Grid v1.
 
 const Grid = preload("res://core/grid_sim.gd")
 const Mission = preload("res://core/mission_eval.gd")
@@ -292,9 +292,7 @@ static func _path_ok(path: String) -> bool:
 	return not name.begins_with(".")
 
 
-static func load_file(content: Dictionary, path := SAVE_PATH) -> Dictionary:
-	if not _path_ok(path):
-		return _error("invalid_path", "Сохранение должно быть JSON-файлом в user://.")
+static func _load_candidate(content: Dictionary, path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		if DirAccess.dir_exists_absolute(path):
 			return _error("io", "Вместо файла сохранения найден каталог.")
@@ -315,32 +313,111 @@ static func load_file(content: Dictionary, path := SAVE_PATH) -> Dictionary:
 	return restore(content, parser.data)
 
 
-static func save_file(content: Dictionary, progress: Dictionary, path := SAVE_PATH) -> Dictionary:
+static func _occupied(path: String) -> bool:
+	return FileAccess.file_exists(path) or DirAccess.dir_exists_absolute(path)
+
+
+static func _recovery_hint(path: String) -> String:
+	return "Если ошибка сохраняется, закройте все экземпляры игры. В папке сохранений сначала сохраните копии «%s» и «%s.previous». Инструкция: CAMPAIGN_SAVE.md." % [path.get_file(),path.get_file()]
+
+
+static func load_file(content: Dictionary, path := SAVE_PATH) -> Dictionary:
 	if not _path_ok(path):
 		return _error("invalid_path", "Сохранение должно быть JSON-файлом в user://.")
-	var ready := restore(content, progress)
-	if not ready.ok:
-		return ready
-	var old := load_file(content, path)
-	if not old.ok and old.code != "missing":
+	var primary := _load_candidate(content,path)
+	if primary.ok or primary.code not in ["missing","io"] or DirAccess.dir_exists_absolute(path):
+		return primary
+	# On Windows Godot's replace removes an existing target before rename.
+	# During a portable swap, readers may briefly see only the old checkpoint.
+	var old := _load_candidate(content,path+".previous")
+	if old.ok:
+		old.warning = "Открыта последняя сохранённая копия. Если запись занята, дождитесь её завершения."
 		return old
-	var data := (JSON.stringify(ready.progress, "", true, true) + "\n").to_utf8_buffer()
-	if data.size() > MAX_BYTES:
-		return _error("io", "Сохранение превысило допустимый размер.")
-	var temp := "%s.tmp-%d-%d" % [path, OS.get_process_id(), Time.get_ticks_usec()]
-	var file := FileAccess.open(temp, FileAccess.WRITE)
-	if file == null:
-		return _error("io", "Не удалось создать временное сохранение.")
+	# A writer may have installed the new primary and removed the sidecar
+	# between the two read attempts. No read ever creates or cleans files.
+	var retry := _load_candidate(content,path)
+	if retry.ok or retry.code not in ["missing","io"]:
+		return retry
+	if old.code != "missing":
+		return _error("recovery_required","Не читается резервная точка. "+_recovery_hint(path))
+	return primary if primary.code=="io" and retry.code=="missing" else retry
+
+
+static func _acquire_write_lock(path: String) -> Dictionary:
+	# Do not test existence before acquiring. Both backends perform one
+	# exclusive OS mkdir: POSIX mkdir / Windows CreateDirectoryW.
+	var lock := path+".lock"
+	var result := DirAccess.make_dir_absolute(lock)
+	if result==OK:
+		return {"ok":true,"lock":lock}
+	if result==ERR_ALREADY_EXISTS or _occupied(lock):
+		return _error("write_busy","Слот занят другим экземпляром игры или не был освобождён после сбоя. "+_recovery_hint(path))
+	return _error("io","Не удалось создать блокировку записи. Исходная точка не изменена.")
+
+
+static func _save_locked(content: Dictionary, ready: Dictionary, previous: Dictionary, path: String) -> Dictionary:
+	var backup := path+".previous"
+	if _occupied(backup):
+		return _error("recovery_required","Найдена резервная точка после прерванной записи. "+_recovery_hint(path))
+	var old := _load_candidate(content,path)
+	if not old.ok and old.code!="missing":
+		return old
+	if old.ok != (not previous.is_empty()) or (old.ok and old.progress!=previous):
+		return _error("stale_checkpoint","Этот экземпляр открыл более раннюю точку. Загрузите последнее сохранение; эта попытка записи не применена.")
+	var data := (JSON.stringify(ready.progress,"",true,true)+"\n").to_utf8_buffer()
+	if data.size()>MAX_BYTES:
+		return _error("io","Сохранение превысило допустимый размер.")
+	var temp := "%s.tmp-%d-%d" % [path,OS.get_process_id(),Time.get_ticks_usec()]
+	var file := FileAccess.open(temp,FileAccess.WRITE)
+	if file==null:
+		return _error("io","Не удалось создать временное сохранение.")
 	var wrote := file.store_buffer(data)
 	file.flush()
 	var write_error := file.get_error()
 	file.close()
-	if not wrote or write_error != OK:
+	if not wrote or write_error!=OK:
 		DirAccess.remove_absolute(temp)
-		return _error("io", "Не удалось записать временное сохранение; предыдущее оставлено без изменений.")
-	# Same-directory rename replaces the target without first removing it.
-	var rename_error := DirAccess.rename_absolute(temp, path)
-	if rename_error != OK:
+		return _error("io","Не удалось записать временное сохранение; предыдущее оставлено без изменений.")
+	# Never rename onto an existing target. On Windows this matters even
+	# when MoveFile subsequently fails after target deletion. While the
+	# primary is absent, readonly readers recover the old bytes above.
+	if old.ok and DirAccess.rename_absolute(path,backup)!=OK:
 		DirAccess.remove_absolute(temp)
-		return _error("io", "Не удалось заменить сохранение; предыдущее оставлено без изменений.")
+		return _error("io","Не удалось сохранить прежнюю точку перед заменой; запись не применена.")
+	if _occupied(path) or DirAccess.rename_absolute(temp,path)!=OK:
+		DirAccess.remove_absolute(temp)
+		if old.ok and not _occupied(path) and DirAccess.rename_absolute(backup,path)!=OK:
+			return _error("recovery_required","Новая точка не записана. Прежняя точка сохранена в резервной копии. "+_recovery_hint(path))
+		return _error("io","Не удалось установить новую точку; запись не применена.")
+	if old.ok and DirAccess.remove_absolute(backup)!=OK:
+		ready.warning = "Точка сохранена, но резервный файл не удалён. "+_recovery_hint(path)
 	return ready
+
+
+## previous_progress is the exact last loaded/saved progress, or {} to
+## require a new slot. Test it inside the same lock as the durable write.
+static func save_file(content: Dictionary, progress: Dictionary, previous_progress: Dictionary, path := SAVE_PATH) -> Dictionary:
+	if not _path_ok(path):
+		return _error("invalid_path","Сохранение должно быть JSON-файлом в user://.")
+	var ready := restore(content,progress)
+	if not ready.ok:
+		return ready
+	var previous := {}
+	if not previous_progress.is_empty():
+		var checked := restore(content,previous_progress)
+		if not checked.ok:
+			return checked
+		previous = checked.progress
+	var lock := _acquire_write_lock(path)
+	if not lock.ok:
+		return lock
+	var result := _save_locked(content,ready,previous,path)
+	# We release only our own successfully created empty directory. Never
+	# infer that a lock is abandoned based on age or PID.
+	if DirAccess.remove_absolute(lock.lock)!=OK:
+		var message := _recovery_hint(path)
+		if result.ok:
+			result.warning = (str(result.get("warning",""))+" Точка сохранена, но блокировка записи не освобождена. "+message).strip_edges()
+		else:
+			result.error += " Блокировка записи не освобождена. "+message
+	return result

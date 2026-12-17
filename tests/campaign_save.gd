@@ -123,34 +123,34 @@ func test_files(data: Dictionary,content: Dictionary, path: String) -> void:
 	var start := Save.new_progress(content)
 	var first := Save.confirm(content,start,action("charge") + [{"kind":"priority","id":"clinic","value":2.0}])
 	expect(Save.load_file(content,path).code == "missing", "no file before auto-save")
-	expect(Save.save_file(content,first.progress,path).ok, "write checkpoint")
+	expect(Save.save_file(content,first.progress,{},path).ok, "write checkpoint")
 	var raw := FileAccess.get_file_as_string(path)
 	var restored := Save.load_file(content,path)
 	expect(restored == first and FileAccess.get_file_as_string(path) == raw, "loading rebuilds timeline and does not rewrite")
 	var direct := Grid.commit(first.state,action("discharge"))
 	var resumed := Save.confirm(content,restored.progress,action("discharge"))
 	expect(resumed.state == direct.state and resumed.events == direct.events and resumed.outcome == Mission.evaluate(data.specs.buffering,[first.history[0],first.state,direct.state]), "restart equals uninterrupted grid, events and mission goals")
-	expect(Save.save_file(content,resumed.progress,path).ok and Save.load_file(content,path) == resumed, "rename atomically replaces an existing valid target")
-	expect(not Save.save_file(content,start,"res://not_a_save.json").ok and not Save.save_file(content,start,"user://../not_a_save.json").ok, "runtime writes stay in user://")
+	expect(Save.save_file(content,resumed.progress,restored.progress,path).ok and Save.load_file(content,path) == resumed, "validated replacement of an existing checkpoint")
+	expect(not Save.save_file(content,start,{},"res://not_a_save.json").ok and not Save.save_file(content,start,{},"user://../not_a_save.json").ok, "runtime writes stay in user://")
 	var changed := data.duplicate(true)
 	changed.specs.buffering.nodes[0].supply += 1
 	var wrong := begin(changed)
 	expect(Save.load_file(wrong,path).code == "content_mismatch", "wrong content rejects existing save")
 	raw = FileAccess.get_file_as_string(path)
-	expect(Save.save_file(wrong,Save.new_progress(wrong),path).code == "content_mismatch" and FileAccess.get_file_as_string(path) == raw, "wrong content cannot overwrite saved work")
+	expect(Save.save_file(wrong,Save.new_progress(wrong),{},path).code == "content_mismatch" and FileAccess.get_file_as_string(path) == raw, "wrong content cannot overwrite saved work")
 	var other_id := data.duplicate(true)
 	other_id.manifest.id = "different_campaign"
 	expect(Save.load_file(begin(other_id),path).code == "content_mismatch", "wrong campaign rejects save")
 	var invalid: Dictionary = first.progress.duplicate(true)
 	invalid.turns = [[{"kind":"buffer","id":"missing","value":"charge"}]]
-	expect(Save.save_file(content,invalid,path).code == "invalid_action" and FileAccess.get_file_as_string(path) == raw, "malformed new action never damages a healthy checkpoint")
+	expect(Save.save_file(content,invalid,restored.progress,path).code == "invalid_action" and FileAccess.get_file_as_string(path) == raw, "malformed new action never damages a healthy checkpoint")
 	for item in [
 			["{\"schema_version\":1,", "corrupt_json"],
 			[JSON.stringify({"schema_version":2}), "incompatible_version"],
 			[JSON.stringify(invalid), "invalid_action"]]:
 		put_text(path,item[0])
 		expect(Save.load_file(content,path).code == item[1] and FileAccess.get_file_as_string(path) == item[0], "reject and preserve " + item[1])
-		expect(Save.save_file(content,start,path).code == item[1] and FileAccess.get_file_as_string(path) == item[0], "no auto overwrite for " + item[1])
+		expect(Save.save_file(content,start,{},path).code == item[1] and FileAccess.get_file_as_string(path) == item[0], "no auto overwrite for " + item[1])
 	var too_many: Dictionary = first.progress.duplicate(true)
 	too_many.turns = [[{}, {}, {}]]
 	expect(Save.restore(content,too_many).code == "invalid_action", "malformed action batch")
@@ -161,7 +161,7 @@ func restart_phase(content: Dictionary, phase: String) -> void:
 	if phase == "prepare":
 		expect(not FileAccess.file_exists(RESTART_PATH), "restart test starts in fresh user dir")
 		var first := Save.confirm(content,Save.new_progress(content),action("charge"))
-		expect(Save.save_file(content,first.progress,RESTART_PATH).ok, "process A stores first committed turn")
+		expect(Save.save_file(content,first.progress,{},RESTART_PATH).ok, "process A stores first committed turn")
 	else:
 		var old := Save.load_file(content,RESTART_PATH)
 		expect(old.ok, "process B restores saved turn")

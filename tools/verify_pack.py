@@ -3,7 +3,7 @@ import pathlib
 import struct
 import sys
 
-DATA_COUNTS = {"scenarios": 6, "campaign": 5}
+DATA_COUNTS = {"scenarios": 6, "campaign": 5, "depot_relief": 4}
 
 def verify(pck, data_root):
     data = pck.read_bytes()
@@ -19,8 +19,9 @@ def verify(pck, data_root):
         if len(paths) != total:
             raise ValueError(f"Expected {total} source JSON files in {group}, got {len(paths)}")
         expected.update({f"data/{group}/{p.name}": p.read_bytes() for p in paths})
-    if "data/campaign/depot.json" not in expected:
-        raise ValueError("Missing source Depot manifest")
+    manifests = {"data/campaign/depot.json", "data/depot_relief/manifest.json"}
+    if not manifests <= set(expected):
+        raise ValueError(f"Missing source campaign manifests: {sorted(manifests - set(expected))}")
     found = set()
     for _ in range(count):
         (n,) = struct.unpack_from("<I", data, i)
@@ -39,7 +40,7 @@ def verify(pck, data_root):
             found.add(name)
     if set(expected) != found:
         raise ValueError(f"Data missing from {pck}: {sorted(set(expected)-found)}")
-    print(f"{pck.name}: {count} entries; 6 byte-identical diagnostic and 5 campaign JSONs; no smoke/replay files")
+    print(f"{pck.name}: {count} entries; 6 byte-identical diagnostic, 5 Depot and 4 Relief JSONs; no smoke/replay files")
 
 if __name__ == "__main__":
     verify(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]))

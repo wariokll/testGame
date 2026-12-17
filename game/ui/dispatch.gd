@@ -25,6 +25,7 @@ var draft: Array = []
 var projected: Dictionary = {}
 var outcome := {"status":"active","reason":""}
 var summary := ""
+var commands_locked := false
 var options: Array = []
 var names: Dictionary = {}
 
@@ -70,6 +71,22 @@ func _ready() -> void:
 	resized.connect(_fit)
 	_fit()
 	_reset_contract()
+
+## Install only a validated CampaignSave result. Preview/draft state is never
+## carried across contract selections or save restoration.
+func restore_checkpoint(checkpoint: Dictionary) -> void:
+	state = checkpoint.state.duplicate(true)
+	history = checkpoint.history.duplicate(true)
+	outcome = checkpoint.outcome.duplicate(true)
+	draft.clear()
+	projected.clear()
+	summary = _result_text({"state":state,"events":checkpoint.events},outcome,_served_at_alerts(history)) if state.turn > 0 else ""
+	_refresh()
+
+func set_commands_locked(value: bool) -> void:
+	if commands_locked != value:
+		commands_locked = value
+		_refresh()
 
 func _fit() -> void:
 	if layout != null:
@@ -230,7 +247,7 @@ func _build_ui() -> void:
 	right.add_child(HSeparator.new())
 	report_title = _label(right,"",14,GOLD)
 	report_text = _label(right,"",15,INK,true)
-	restart_button = _button(right,"Начать контракт заново",_reset_contract)
+	restart_button = _button(right,"Начать контракт заново",_restart_local)
 
 	# Sibling of the scroller: the player can read the immediate forecast and
 	# accept from any scroll position, while the full report stays in the body.
@@ -256,6 +273,10 @@ func _build_ui() -> void:
 	preview_button = _button(buttons,"Предпросмотр",preview_turn)
 	commit_button = _button(buttons,"Подтвердить ход",confirm_turn,true)
 
+func _restart_local() -> void:
+	if not commands_locked and not presentation.get("external_restart",false):
+		_reset_contract()
+
 func _toggle_ledger() -> void:
 	ledger.visible = not ledger.visible
 
@@ -278,6 +299,8 @@ func _add_selected() -> void:
 
 ## Player and harness enter by the same endpoint. An edit invalidates approval.
 func queue_command(command: Dictionary) -> bool:
+	if commands_locked:
+		return false
 	var canonical := command.duplicate(true)
 	# JSON decodes integers as floats. Match GRID_SCHEMA semantics without
 	# accepting a fractional/boolean/string priority as an existing option.
@@ -294,21 +317,21 @@ func queue_command(command: Dictionary) -> bool:
 	return true
 
 func undo_last() -> void:
-	if not draft.is_empty() and outcome.status == "active":
+	if not commands_locked and not draft.is_empty() and outcome.status == "active":
 		draft.pop_back()
 		projected.clear()
 		summary = ""
 		_refresh()
 
 func preview_turn() -> void:
-	if state.is_empty() or outcome.status != "active":
+	if commands_locked or state.is_empty() or outcome.status != "active":
 		return
 	projected = reducer.preview(state,draft)
 	summary = ""
 	_refresh()
 
 func confirm_turn() -> void:
-	if not projected.get("ok",false) or outcome.status != "active":
+	if commands_locked or not projected.get("ok",false) or outcome.status != "active":
 		return
 	var actual: Dictionary = reducer.commit(state,draft)
 	if not actual.get("ok",false) or actual != projected:
@@ -469,6 +492,7 @@ func _refresh() -> void:
 	var turn := int(state.get("turn",0))
 	var projected_ok: bool = projected.get("ok",false)
 	var terminal: bool = outcome.status != "active"
+	var frozen := terminal or commands_locked
 	var shown: Dictionary = projected.state if projected_ok else state
 	kicker.text = presentation.get("eyebrow","ДИСПЕТЧЕРСКАЯ   /   КОНТРАКТ")
 	title_label.text = presentation.get("title",spec.get("title","Район без названия"))
@@ -503,16 +527,16 @@ func _refresh() -> void:
 	if not options.is_empty():
 		select.select(clampi(old_selected,0,options.size()-1))
 		select.tooltip_text = "Выберите действие и нажмите «Добавить»."
-	select.disabled = terminal or draft.size()>=2 or options.is_empty()
+	select.disabled = frozen or draft.size()>=2 or options.is_empty()
 	add.disabled = select.disabled
-	undo.disabled = terminal or draft.is_empty()
+	undo.disabled = frozen or draft.is_empty()
 	var descriptions := []
 	for i in draft.size():
 		descriptions.append("%d. %s" % [i+1,_cmd(draft[i])])
 	plan_items.text = "Без действий: оставить настройки сети." if descriptions.is_empty() else "\n".join(PackedStringArray(descriptions))
-	preview_button.disabled = terminal
-	commit_button.disabled = terminal or not projected_ok
-	restart_button.visible = terminal and not state.is_empty()
+	preview_button.disabled = frozen
+	commit_button.disabled = frozen or not projected_ok
+	restart_button.visible = terminal and not state.is_empty() and not presentation.get("external_restart",false)
 	if terminal:
 		report_title.text = "КОНТРАКТ ВЫПОЛНЕН" if outcome.status == "won" else "КОНТРАКТ НЕ ВЫПОЛНЕН"
 		report_text.text = outcome.reason if summary.is_empty() else summary

@@ -9,3 +9,4 @@ export FC_CACHEDIR="$XDG_CACHE_HOME/fontconfig"
 godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --editor --import --quit
 "$godot" --headless --path "$root/game" --script "$root/tests/smoke.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/grid_sim.gd"

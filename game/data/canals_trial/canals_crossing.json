@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "canals_crossing",
+  "title": "Каналы · Живая перемычка",
+  "briefing": "Север и Юг соединяет одна линия на 1 ед. Во 2-ю и 4-ю смены она отключится. Обе станции хранят по 1 ед. Сначала избыток на Севере, потом на Юге. Насос ждёт 2 ед. в смену 1, связь — 1 ед. в смену 2. Холодильник ждёт по 1 ед. в сменах 3 и 4, затвор — 1 ед. в смену 4. Допустимо потерять до 3 ед., но пропущенное окно не наверстать.",
+  "horizon": 4,
+  "positions": {
+    "north_station": [0.27, 0.50],
+    "north_pump": [0.02, 0.91],
+    "gate": [0.02, 0.10],
+    "south_station": [0.73, 0.50],
+    "south_radio": [0.98, 0.10],
+    "cold": [0.98, 0.91]
+  },
+  "nodes": [
+    {"id": "north_station", "label": "Северная станция", "supply": 3, "buffer_capacity": 1},
+    {"id": "north_pump", "label": "Насос", "demand": 2, "priority": 2},
+    {"id": "gate", "label": "Затвор", "priority": 1},
+    {"id": "south_station", "label": "Южная станция", "buffer_capacity": 1},
+    {"id": "south_radio", "label": "Связь", "priority": 1},
+    {"id": "cold", "label": "Холодильник", "priority": 2}
+  ],
+  "links": [
+    {"id": "tie", "label": "Перемычка", "a": "north_station", "b": "south_station", "capacity": 1, "open": true},
+    {"id": "pump_feed", "label": "Линия насоса", "a": "north_station", "b": "north_pump", "capacity": 2, "open": true},
+    {"id": "gate_feed", "label": "Линия затвора", "a": "north_station", "b": "gate", "capacity": 1, "open": true},
+    {"id": "radio_feed", "label": "Линия связи", "a": "south_station", "b": "south_radio", "capacity": 1, "open": true},
+    {"id": "cold_feed", "label": "Линия холодильника", "a": "south_station", "b": "cold", "capacity": 1, "open": true}
+  ],
+  "timeline": [
+    {"turn": 2, "kind": "capacity", "id": "tie", "value": 0},
+    {"turn": 2, "kind": "supply", "id": "north_station", "value": 0},
+    {"turn": 2, "kind": "demand", "id": "north_pump", "value": 0},
+    {"turn": 2, "kind": "demand", "id": "south_radio", "value": 1},
+    {"turn": 2, "kind": "demand", "id": "cold", "value": 1},
+    {"turn": 3, "kind": "capacity", "id": "tie", "value": 1},
+    {"turn": 3, "kind": "supply", "id": "south_station", "value": 3},
+    {"turn": 4, "kind": "capacity", "id": "tie", "value": 0},
+    {"turn": 4, "kind": "supply", "id": "south_station", "value": 1},
+    {"turn": 4, "kind": "demand", "id": "north_pump", "value": 1},
+    {"turn": 4, "kind": "demand", "id": "gate", "value": 1}
+  ],
+  "objectives": [
+    {"kind": "served_at", "node": "north_pump", "turn": 1, "min": 2},
+    {"kind": "served_at", "node": "south_radio", "turn": 2, "min": 1},
+    {"kind": "served_at", "node": "cold", "turn": 3, "min": 1},
+    {"kind": "served_at", "node": "cold", "turn": 4, "min": 1},
+    {"kind": "served_at", "node": "gate", "turn": 4, "min": 1},
+    {"kind": "unserved_total", "max": 3}
+  ]
+}

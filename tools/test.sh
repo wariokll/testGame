@@ -34,3 +34,4 @@ python3 "$root/tests/campaign_concurrency.py" "$godot"
 "$godot" --headless --path "$root/game" --script "$root/tests/dispatch_evidence.gd"
 "$godot" --headless --path "$root/game" --script "$root/tests/night_shift.gd"
 GODOT_BIN="$godot" python3 "$root/tools/canals_generator.py" verify
+"$godot" --headless --path "$root/game" --script "$root/tests/forecast_guide.gd"

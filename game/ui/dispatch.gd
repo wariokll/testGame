@@ -7,6 +7,7 @@ signal mission_finished(status: String, reason: String)
 const Diagram := preload("res://ui/grid_diagram.gd")
 const Fixture := preload("res://ui/dispatch_fixture.gd")
 const NightShift := preload("res://art/night_shift.gd")
+const ForecastGuide := preload("res://ui/forecast_guide.gd")
 # Keep these public aliases for the launcher and callers that share the palette.
 const BG := NightShift.BG
 const SURFACE := NightShift.SURFACE
@@ -61,6 +62,7 @@ var plan_label: Label
 var plan_items: Label
 var report_title: Label
 var report_text: Label
+var guide := ForecastGuide.new()
 
 func configure(new_spec: Dictionary, new_reducer: Script, view: Dictionary = {}) -> void:
 	spec = new_spec.duplicate(true)
@@ -104,6 +106,7 @@ func _fit() -> void:
 		graph.custom_minimum_size.y = 213 if size.y < 650 else 248
 
 func _reset_contract() -> void:
+	guide.select_contract(str(spec.get("id","")))
 	evaluator = null
 	if not presentation.has("evaluate") and ResourceLoader.exists(EVALUATOR_PATH, "Script"):
 		evaluator = load(EVALUATOR_PATH) as Script
@@ -251,7 +254,10 @@ func _build_ui() -> void:
 	dock.add_child(dock_row)
 	var immediate := _v(dock_row,2)
 	immediate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dock_heading = _label(immediate,"",12,GOLD)
+	var dock_header := HBoxContainer.new()
+	immediate.add_child(dock_header)
+	dock_heading = _label(dock_header,"",12,GOLD)
+	dock_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dock_heading.clip_text = true
 	dock_heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock_summary = _label(immediate,"",13,INK,true)
@@ -273,6 +279,7 @@ func _build_ui() -> void:
 	side.add_child(buttons)
 	preview_button = _button(buttons,"Предпросмотр",preview_turn)
 	commit_button = _button(buttons,"Подтвердить ход",confirm_turn,true)
+	guide.mount(body_scroll,right,dock_header)
 
 # Reserve the rows even when empty, so previews do not move the controls.
 func _dock_line(parent: Control, color: Color) -> Label:

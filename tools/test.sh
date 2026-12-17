@@ -21,3 +21,6 @@ godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --script "$root/tests/campaign_save.gd" -- restart-prepare
 "$godot" --headless --path "$root/game" --script "$root/tests/campaign_save.gd" -- restart-resume
 "$godot" --headless --path "$root/game" --script res://ui/depot_campaign_ui_smoke.gd
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- restart-prepare
+"$godot" --headless --path "$root/game" --script "$root/tests/relief_flow.gd" -- restart-resume

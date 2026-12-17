@@ -7,7 +7,15 @@ const CORE_PATH := "res://core/grid_sim.gd"
 const MISSION_PATH := "res://core/mission_eval.gd"
 const CAMPAIGN_MODEL_PATH := "res://core/campaign_save.gd"
 const CAMPAIGN_DIRECTORY := "res://data/campaign"
-const CAMPAIGN_ID := "depot_v1"
+const DEPOT := "depot_v1"
+const RELIEF := "depot_relief_v1"
+# Append new chapters without editing deployed manifest bytes or slot identity.
+const CHAPTERS := {
+	DEPOT: {"name":"Депо", "manifest":"depot.json",
+		"ids":["depot_reserve","depot_priority","depot_section","depot_final"]},
+	RELIEF: {"name":"Дежурная бригада", "manifest":"manifest.json",
+		"ids":["relief_signal","relief_lab","relief_pump"]},
+}
 const STATUS := "Диагностический прототип, не часовой срез"
 const CATALOG := [
 	{"id":"reserve_a","family":"Депо · Запас на одну смену","variant":"A"},
@@ -49,6 +57,16 @@ var campaign_mode := false
 var campaign_fault := ""
 # An alternate flat user:// slot can be selected before entering a scene.
 var campaign_save_path := "user://contour_campaign.json"
+var relief_save_path := "user://contour_depot_relief.json"
+var relief_directory := "res://data/depot_relief"
+var active_chapter := DEPOT
+var chapter_cache := {}
+var relief_entry: Button
+var relief_status: Label
+var next_chapter: Button
+var bridge_status: Label
+var finish_title: Label
+var finish_eyebrow: Label
 var campaign_entry: Button
 var campaign_status: Label
 var campaign_advance: Button
@@ -75,7 +93,10 @@ func _ready() -> void:
 	if not _load_models():
 		_show_error("Модель сети или проверка целей не найдена. Проверьте полноту сборки.")
 	else:
-		campaign_entry.grab_focus()
+		if relief_entry.visible and not relief_entry.disabled:
+			relief_entry.grab_focus()
+		else:
+			campaign_entry.grab_focus()
 
 func _fit() -> void:
 	cards.columns = 2 if size.x >= 680 else 1
@@ -154,6 +175,12 @@ func _build_menu() -> void:
 	campaign_entry = _button(depot,"Начать «Депо»",_enter_campaign,true)
 	_button(depot,"К диагностическим картам",_focus_diagnostics)
 
+	var relief := _column(_panel(col,SURFACE,BORDER,16),8)
+	_label(relief,"ПРОДОЛЖЕНИЕ  /  03 КОНТРАКТА",13,MINT)
+	_label(relief,CHAPTERS[RELIEF].name,24,INK)
+	relief_status = _label(relief,"",15,DIM)
+	relief_entry = _button(relief,"Начать «Дежурную бригаду»",_enter_campaign.bind(RELIEF),true)
+
 	_label(col,"ДИАГНОСТИКА  /  06 НЕЗАВИСИМЫХ КОНТРАКТОВ",13,MINT)
 	_label(col,"Выберите отдельную карту для проверки сети. Диагностика не сохраняет прогресс и не меняет цепочку «Депо».",15,DIM)
 	menu_error = _label(_panel(col,Color("#332a25"),GOLD),"",15,INK)
@@ -205,9 +232,11 @@ func _build_mission() -> void:
 	campaign_notice.hide()
 	campaign_finish = _panel(mission,SURFACE,BORDER,24)
 	var finish := _column(campaign_finish,10)
-	_label(finish,"ДЕПО  /  ИТОГ",13,MINT)
-	_label(finish,"Депо завершено",28,INK)
+	finish_eyebrow = _label(finish,"",13,MINT)
+	finish_title = _label(finish,"",28,INK)
 	campaign_finish_text = _label(finish,"",16,INK)
+	next_chapter = _button(finish,"К главе «Дежурная бригада»",_enter_campaign.bind(RELIEF),true)
+	bridge_status = _label(finish,"",15,GOLD)
 	campaign_finish.hide()
 	mission.hide()
 
@@ -318,8 +347,13 @@ func _return_to_menu() -> void:
 		campaign_mode = false
 		campaign_fault = ""
 		checkpoint = {}
+		var was_relief := active_chapter == RELIEF
+		active_chapter = DEPOT
 		_refresh_campaign_entry()
-		campaign_entry.grab_focus()
+		if was_relief and not relief_entry.disabled:
+			relief_entry.grab_focus()
+		else:
+			campaign_entry.grab_focus()
 	elif contract_buttons.has(old):
 		contract_buttons[old].button.grab_focus()
 
@@ -330,81 +364,108 @@ func _repeat() -> void:
 	_return_to_menu()
 	_open_contract(id)
 
-func _prepare_campaign() -> String:
-	if not campaign_content.is_empty():
-		return ""
-	if not _load_models():
-		return "Модель сети или проверка целей не найдена."
+func _slot(id: String) -> String:
+	return campaign_save_path if id == DEPOT else relief_save_path
+
+func _prepare_chapter(id: String) -> Dictionary:
+	if chapter_cache.has(id):
+		return {"ok":true,"content":chapter_cache[id]}
+	if not CHAPTERS.has(id) or not _load_models():
+		return {"ok":false,"error":"Неизвестная глава или отсутствует модель сети."}
 	if campaign_model == null and ResourceLoader.exists(CAMPAIGN_MODEL_PATH,"Script"):
 		campaign_model = load(CAMPAIGN_MODEL_PATH) as Script
 	if campaign_model == null or not campaign_model.can_instantiate():
-		return "Модуль контрольных точек не найден."
-	var read := _read_json(CAMPAIGN_DIRECTORY.path_join("depot.json"))
+		return {"ok":false,"error":"Модуль контрольных точек не найден."}
+	var directory := CAMPAIGN_DIRECTORY if id == DEPOT else relief_directory
+	var read := _read_json(directory.path_join(CHAPTERS[id].manifest))
 	if not read.error.is_empty():
-		return read.error
+		return {"ok":false,"error":read.error}
 	var manifest: Dictionary = read.data
-	if manifest.get("id","") != CAMPAIGN_ID or typeof(manifest.get("scenarios")) != TYPE_ARRAY or manifest.scenarios.size() != 4:
-		return "Манифест «Депо» должен перечислять четыре контракта depot_v1."
+	if manifest.get("id","") != id or manifest.get("scenarios") != CHAPTERS[id].ids:
+		return {"ok":false,"error":"Состав или порядок контрактов не соответствует главе «%s»." % CHAPTERS[id].name}
 	var by_id := {}
-	for id in manifest.scenarios:
-		if typeof(id) != TYPE_STRING or id.is_empty() or by_id.has(id):
-			return "Неизвестный или повторный контракт в манифесте «Депо»."
-		for ch in id:
-			if not "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-".contains(ch):
-				return "Некорректное имя контракта в манифесте «Депо»."
-		var entry := _read_contract(id,CAMPAIGN_DIRECTORY)
+	for contract_id in CHAPTERS[id].ids:
+		var entry := _read_contract(contract_id,directory)
 		if not entry.error.is_empty():
-			return entry.error
-		by_id[id] = entry.spec
+			return {"ok":false,"error":entry.error}
+		by_id[contract_id] = entry.spec
 	var ready: Dictionary = campaign_model.prepare(manifest,by_id)
-	if not ready.ok:
-		return ready.error
-	campaign_content = ready.content
-	return ""
+	if ready.ok:
+		chapter_cache[id] = ready.content
+	return ready
 
-func _read_campaign_slot() -> Dictionary:
-	var err := _prepare_campaign()
-	if not err.is_empty():
-		return {"ok":false,"code":"content","error":err}
-	return campaign_model.load_file(campaign_content,campaign_save_path)
+func _read_chapter_slot(id: String) -> Dictionary:
+	if id == RELIEF and campaign_save_path.to_lower() == relief_save_path.to_lower():
+		return {"ok":false,"code":"io","error":"Главам нужны разные файлы сохранений."}
+	var ready := _prepare_chapter(id)
+	if not ready.ok:
+		return {"ok":false,"code":"content","error":ready.error}
+	return campaign_model.load_file(ready.content,_slot(id))
 
 func _refresh_campaign_entry() -> void:
-	var record := _read_campaign_slot()
+	var depot := _read_chapter_slot(DEPOT)
+	campaign_content = chapter_cache.get(DEPOT,{})
+	_display_slot(DEPOT,depot,campaign_entry,campaign_status)
+	if not depot.ok or depot.outcome.status != "complete":
+		relief_entry.disabled = true
+		relief_status.text = "Откроется после завершения четырёх контрактов «Депо»." if depot.ok or depot.code == "missing" else "Для продолжения нужна подтверждённая итоговая точка «Депо». Сохранения не изменены."
+		return
+	relief_entry.disabled = false
+	_display_slot(RELIEF,_read_chapter_slot(RELIEF),relief_entry,relief_status)
+
+func _display_slot(id: String, record: Dictionary, entry: Button, status: Label) -> void:
+	var title: String = CHAPTERS[id].name
 	if not record.ok:
 		if record.code == "missing":
-			campaign_entry.text = "Начать «Депо»"
-			campaign_status.text = "Сохранённой попытки пока нет."
+			entry.text = "Начать «%s»" % title
+			status.text = "Сохранённой попытки пока нет."
 		else:
-			_campaign_entry_error(record.error)
+			entry.text = "Проверить «%s» снова" % title
+			status.text = "«%s» недоступно: %s Сохранение не изменено." % [title,record.error]
 		return
+	var content: Dictionary = chapter_cache[id]
 	if record.outcome.status == "complete":
-		campaign_entry.text = "Открыть итог «Депо»"
-		campaign_status.text = "Учебная цепочка завершена. Все четыре победы сохранены."
+		entry.text = "Открыть итог «%s»" % title
+		status.text = "Все победы сохранены: %d из %d." % [record.progress.completed.size(),content.manifest.scenarios.size()]
 	else:
-		var spec: Dictionary = campaign_content.specs[record.progress.scenario_id]
-		campaign_entry.text = "Продолжить «Депо»"
+		var spec: Dictionary = content.specs[record.progress.scenario_id]
+		entry.text = "Продолжить «%s»" % title
 		var stage := "Ходы: %d / %d." % [record.state.turn,spec.horizon]
 		if record.outcome.status == "won":
 			stage = "Победа сохранена."
 		elif record.outcome.status == "lost":
 			stage = "Поражение сохранено. Контракт можно повторить."
-		campaign_status.text = "%d / %d · %s. %s" % [
-			record.progress.completed.size()+1,campaign_content.manifest.scenarios.size(),spec.title,stage]
+		status.text = "%d / %d · %s. %s" % [record.progress.completed.size()+1,content.manifest.scenarios.size(),spec.title,stage]
 
-func _campaign_entry_error(message: String) -> void:
-	campaign_entry.text = "Проверить «Депо» снова"
-	campaign_status.text = "«Депо» недоступно: %s Сохранение не изменено." % message
-
-func _enter_campaign() -> void:
-	if dispatch != null or campaign_mode:
+func _enter_campaign(id := DEPOT) -> void:
+	var bridge: bool = campaign_mode and active_chapter == DEPOT and id == RELIEF and checkpoint.get("outcome",{}).get("status") == "complete"
+	if dispatch != null or (campaign_mode and not bridge) or not pending_checkpoint.is_empty():
 		return
-	var current := _read_campaign_slot()
+	if id == RELIEF:
+		# Never authorize a new chapter using button state, a count, or a stale
+		# in-memory victory. The store reconstructs every Depot win from disk.
+		var prerequisite := _read_chapter_slot(DEPOT)
+		if not prerequisite.ok or prerequisite.outcome.status != "complete":
+			var message := "Для продолжения нужна подтверждённая итоговая точка «Депо». Сохранения не изменены."
+			if bridge:
+				bridge_status.text = message
+			else:
+				_refresh_campaign_entry()
+			return
+	var current := _read_chapter_slot(id)
 	if not current.ok and current.code == "missing":
-		var fresh: Dictionary = campaign_model.new_progress(campaign_content)
-		current = campaign_model.save_file(campaign_content,fresh,campaign_save_path)
+		var content: Dictionary = chapter_cache[id]
+		current = campaign_model.save_file(content,campaign_model.new_progress(content),_slot(id))
 	if not current.ok:
-		_campaign_entry_error(current.error)
+		if bridge:
+			bridge_status.text = "%s Сохранения не изменены." % current.error
+		elif id == RELIEF:
+			_display_slot(id,current,relief_entry,relief_status)
+		else:
+			_display_slot(id,current,campaign_entry,campaign_status)
 		return
+	active_chapter = id
+	campaign_content = chapter_cache[id]
 	checkpoint = current
 	campaign_mode = true
 	campaign_fault = ""
@@ -423,12 +484,25 @@ func _open_campaign_checkpoint() -> void:
 		for item in checkpoint.progress.completed:
 			titles.append("%d. %s" % [titles.size()+1,campaign_content.specs[item.scenario_id].title])
 		campaign_finish_text.text = "%s\n\n%s\n\nФинальная точка сохранена." % [checkpoint.outcome.reason,"\n".join(titles)]
+		var title: String = CHAPTERS[active_chapter].name
+		finish_title.text = "Депо завершено" if active_chapter == DEPOT else "Задания бригады выполнены"
+		finish_eyebrow.text = "%s  /  ИТОГ" % title.to_upper()
+		next_chapter.visible = active_chapter == DEPOT
+		bridge_status.text = ""
+		bridge_status.visible = next_chapter.visible
+		if next_chapter.visible:
+			var relief := _read_chapter_slot(RELIEF)
+			if not relief.ok and relief.code != "missing":
+				bridge_status.text = "%s Сохранения не изменены." % relief.error
+				next_chapter.text = "Проверить продолжение снова"
+			else:
+				next_chapter.text = "К главе «Дежурная бригада»" if not relief.ok else ("Открыть итог главы «Дежурная бригада»" if relief.outcome.status == "complete" else "Продолжить главу «Дежурная бригада»")
 		campaign_finish.show()
-		mission_tag.text = "ДЕПО   /   4 ИЗ 4"
+		mission_tag.text = "%s   /   %d ИЗ %d" % [title.to_upper(),titles.size(),titles.size()]
 	else:
 		var spec: Dictionary = campaign_content.specs[checkpoint.progress.scenario_id]
 		var position: int = checkpoint.progress.completed.size()+1
-		var view := {"eyebrow":"ДЕПО   /   КОНТРАКТ %02d ИЗ %02d" % [position,campaign_content.manifest.scenarios.size()],
+		var view := {"eyebrow":"%s   /   КОНТРАКТ %02d ИЗ %02d" % [str(CHAPTERS[active_chapter].name).to_upper(),position,campaign_content.manifest.scenarios.size()],
 			"external_restart":true}
 		if typeof(spec.get("positions")) == TYPE_DICTIONARY:
 			view.positions = spec.positions
@@ -440,6 +514,8 @@ func _open_campaign_checkpoint() -> void:
 		campaign_advance.grab_focus()
 	elif campaign_reset.visible:
 		campaign_reset.grab_focus()
+	elif next_chapter.is_visible_in_tree():
+		next_chapter.grab_focus()
 	else:
 		back_button.grab_focus()
 
@@ -451,7 +527,7 @@ func _sync_campaign_controls() -> void:
 	campaign_advance.visible = status == "won"
 	campaign_advance.disabled = blocked
 	var last: bool = checkpoint.progress.completed.size()+1 == campaign_content.manifest.scenarios.size()
-	campaign_advance.text = "Завершить «Депо»" if last else "Следующий контракт"
+	campaign_advance.text = "Завершить «%s»" % CHAPTERS[active_chapter].name if last else "Следующий контракт"
 	campaign_reset.visible = status == "lost"
 	campaign_reset.disabled = blocked
 	campaign_notice.visible = blocked
@@ -461,7 +537,7 @@ func _sync_campaign_controls() -> void:
 		campaign_notice_text.text = "Точка не записана: %s Повторите запись. При закрытии игры останется последняя сохранённая точка." % campaign_fault
 	if dispatch != null:
 		dispatch.set_commands_locked(blocked)
-		mission_tag.text = "Депо · Ход %d сохранён" % checkpoint.state.turn
+		mission_tag.text = "%s · Ход %d сохранён" % [CHAPTERS[active_chapter].name,checkpoint.state.turn]
 
 func _on_campaign_turn(snapshot: Dictionary, commands: Array, events: Array) -> void:
 	if not campaign_mode or not pending_checkpoint.is_empty() or not campaign_fault.is_empty():
@@ -499,7 +575,7 @@ func _stage_campaign_checkpoint(next: Dictionary, action: String) -> void:
 func _write_campaign_checkpoint() -> void:
 	if not campaign_mode or pending_checkpoint.is_empty():
 		return
-	var saved: Dictionary = campaign_model.save_file(campaign_content,pending_checkpoint.progress,campaign_save_path)
+	var saved: Dictionary = campaign_model.save_file(campaign_content,pending_checkpoint.progress,_slot(active_chapter))
 	if not saved.ok:
 		campaign_fault = saved.error
 		_sync_campaign_controls()

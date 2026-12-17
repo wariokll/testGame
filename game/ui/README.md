@@ -52,3 +52,16 @@ trail. Внешний владелец подписывается на
 вводит контролируемый сбой записи хода и перехода, проверяет сохранённый
 финал и отсутствие изменений исходного битого файла. Тест использует
 отдельный синтетический слот; для CI запускайте с изолированным XDG.
+
+
+### Continuation: «Дежурная бригада»
+
+The original Depot ending now unlocks a separate three-contract dispatch.
+The bridge and catalog reread the existing Depot checkpoint and replay its four
+wins before opening the continuation; no shortcut or migrated slot is used.
+The chapter owns `user://contour_depot_relief.json`; returning to Depot,
+starting the next chapter and opening either ending never reset the other.
+If its data or either required save is damaged, the UI explains the problem and
+leaves both files intact. After a successful turn the usual checkpoint/retry
+rules apply. Source-only test: `tests/relief_flow.gd`; `tools/test.sh` also
+exercises restart and resume in two actual Godot processes.

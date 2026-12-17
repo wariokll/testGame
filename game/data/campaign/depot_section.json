@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "id": "depot_section",
+  "title": "3. Кого оставить в работе",
+  "briefing": "Во вторую смену отключат линию клиники. Её местный генератор запустится, но даст лишь 1 из 2 обязательных единиц. Лаборатория за клиникой тоже попросит 1, но без неё контракт засчитают. Мастерской нужны суммарно 2; подстанция даёт 1, затем 2. Сравните, что можно сберечь отключением секции и что даёт ранний обход.",
+  "horizon": 2,
+  "positions": {
+    "plant": [
+      0.0,
+      0.47
+    ],
+    "clinic": [
+      0.49,
+      0.05
+    ],
+    "lab": [
+      1.0,
+      0.05
+    ],
+    "hub": [
+      0.44,
+      0.56
+    ],
+    "workshop": [
+      1.0,
+      0.56
+    ],
+    "reserve": [
+      0.44,
+      0.98
+    ]
+  },
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 2
+    },
+    {
+      "id": "clinic",
+      "label": "Клиника",
+      "priority": 3,
+      "buffer_capacity": 2
+    },
+    {
+      "id": "lab",
+      "label": "Лаборатория",
+      "priority": 1
+    },
+    {
+      "id": "hub",
+      "label": "Узел мастерской"
+    },
+    {
+      "id": "reserve",
+      "label": "Подстанция",
+      "supply": 1
+    },
+    {
+      "id": "workshop",
+      "label": "Мастерская",
+      "demand": 2,
+      "priority": 2
+    }
+  ],
+  "links": [
+    {
+      "id": "clinic_line",
+      "label": "Линия клиники",
+      "a": "plant",
+      "b": "clinic",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "lab_link",
+      "label": "Линия лаборатории",
+      "a": "clinic",
+      "b": "lab",
+      "capacity": 1,
+      "open": true
+    },
+    {
+      "id": "section",
+      "label": "Секционный контакт",
+      "a": "plant",
+      "b": "hub",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "workshop_line",
+      "label": "Линия мастерской",
+      "a": "hub",
+      "b": "workshop",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "bypass",
+      "label": "Обход",
+      "a": "reserve",
+      "b": "workshop",
+      "capacity": 2,
+      "open": false
+    }
+  ],
+  "timeline": [
+    {
+      "turn": 2,
+      "kind": "capacity",
+      "id": "clinic_line",
+      "value": 0
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 2
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "lab",
+      "value": 1
+    },
+    {
+      "turn": 2,
+      "kind": "supply",
+      "id": "clinic",
+      "value": 1
+    },
+    {
+      "turn": 2,
+      "kind": "supply",
+      "id": "reserve",
+      "value": 2
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "served_total",
+      "node": "workshop",
+      "min": 2
+    },
+    {
+      "kind": "unserved_total",
+      "max": 2
+    }
+  ]
+}

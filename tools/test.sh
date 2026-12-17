@@ -16,3 +16,7 @@ godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --script res://ui/dispatch_contract_smoke.gd
 "$godot" --headless --path "$root/game" --script res://ui/slice_launcher_smoke.gd
 "$godot" --headless --path "$root/game" --script res://ui/dispatch_layout_smoke.gd
+"$godot" --headless --path "$root/game" --script "$root/tests/depot_campaign_replays.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/campaign_save.gd"
+"$godot" --headless --path "$root/game" --script "$root/tests/campaign_save.gd" -- restart-prepare
+"$godot" --headless --path "$root/game" --script "$root/tests/campaign_save.gd" -- restart-resume

@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "id": "depot_reserve",
+  "title": "1. Запас по эту сторону",
+  "briefing": "Клинике нужны 2 единицы в сменах 2 и 4, когда генератор стоит. Перемычка отключена в сменах 2–3 и восстановится к смене 4. Оба накопителя пусты. Заряд идёт после питания служб; переключите накопитель на разряд, чтобы отдать запас.",
+  "horizon": 4,
+  "positions": {
+    "plant": [
+      0.05,
+      0.5
+    ],
+    "clinic": [
+      0.95,
+      0.5
+    ]
+  },
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 2,
+      "buffer_capacity": 2
+    },
+    {
+      "id": "clinic",
+      "label": "Клиника",
+      "buffer_capacity": 2
+    }
+  ],
+  "links": [
+    {
+      "id": "bridge",
+      "label": "Перемычка",
+      "a": "plant",
+      "b": "clinic",
+      "capacity": 2,
+      "open": true
+    }
+  ],
+  "timeline": [
+    {
+      "turn": 2,
+      "kind": "capacity",
+      "id": "bridge",
+      "value": 0
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 2
+    },
+    {
+      "turn": 2,
+      "kind": "supply",
+      "id": "plant",
+      "value": 0
+    },
+    {
+      "turn": 3,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 0
+    },
+    {
+      "turn": 3,
+      "kind": "supply",
+      "id": "plant",
+      "value": 2
+    },
+    {
+      "turn": 4,
+      "kind": "capacity",
+      "id": "bridge",
+      "value": 2
+    },
+    {
+      "turn": 4,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 2
+    },
+    {
+      "turn": 4,
+      "kind": "supply",
+      "id": "plant",
+      "value": 0
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 4,
+      "min": 2
+    }
+  ]
+}

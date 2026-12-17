@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "id": "depot_priority",
+  "title": "2. Окно для насоса",
+  "briefing": "Насосу нужны все 3 единицы в смену 2. Зал должен получать не меньше 2 в каждой смене и не меньше 8 за весь контракт. Общая недопоставка — не более 3. Генератор даёт 5 на общий спрос 6. Приоритет с большим числом обслуживается раньше; выставляйте разные числа, чтобы порядок был явным.",
+  "horizon": 3,
+  "positions": {
+    "plant": [
+      0.02,
+      0.5
+    ],
+    "hall": [
+      0.98,
+      0.2
+    ],
+    "pump": [
+      0.98,
+      0.8
+    ]
+  },
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 5
+    },
+    {
+      "id": "hall",
+      "label": "Зал",
+      "demand": 3,
+      "priority": 2
+    },
+    {
+      "id": "pump",
+      "label": "Насос",
+      "demand": 3,
+      "priority": 1
+    }
+  ],
+  "links": [
+    {
+      "id": "hall_line",
+      "label": "Линия зала",
+      "a": "plant",
+      "b": "hall",
+      "capacity": 3,
+      "open": true
+    },
+    {
+      "id": "pump_line",
+      "label": "Линия насоса",
+      "a": "plant",
+      "b": "pump",
+      "capacity": 3,
+      "open": true
+    }
+  ],
+  "timeline": [],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "hall",
+      "turn": 1,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "hall",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "hall",
+      "turn": 3,
+      "min": 2
+    },
+    {
+      "kind": "served_total",
+      "node": "hall",
+      "min": 8
+    },
+    {
+      "kind": "served_at",
+      "node": "pump",
+      "turn": 2,
+      "min": 3
+    },
+    {
+      "kind": "unserved_total",
+      "max": 3
+    }
+  ]
+}

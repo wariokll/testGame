@@ -1,0 +1,657 @@
+{
+  "schema_version": 1,
+  "campaign": "depot_v1",
+  "cases": [
+    {
+      "scenario": "depot_reserve",
+      "plan": "store_where_connected",
+      "commands": [
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "plant",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "plant",
+            "value": "discharge"
+          }
+        ]
+      ],
+      "expect": {
+        "won": true,
+        "served": {
+          "clinic": [
+            0,
+            2,
+            0,
+            2
+          ]
+        },
+        "loss": 0,
+        "actions": 4,
+        "charged": 4,
+        "discharged": 4,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_reserve",
+      "plan": "always_at_source",
+      "commands": [
+        [
+          {
+            "kind": "buffer",
+            "id": "plant",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "plant",
+            "value": "discharge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "plant",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "plant",
+            "value": "discharge"
+          }
+        ]
+      ],
+      "expect": {
+        "won": false,
+        "served": {
+          "clinic": [
+            0,
+            0,
+            0,
+            2
+          ]
+        },
+        "loss": 2,
+        "actions": 4,
+        "charged": 2,
+        "discharged": 2,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_reserve",
+      "plan": "always_at_clinic",
+      "commands": [
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ]
+      ],
+      "expect": {
+        "won": false,
+        "served": {
+          "clinic": [
+            0,
+            2,
+            0,
+            0
+          ]
+        },
+        "loss": 2,
+        "actions": 4,
+        "charged": 2,
+        "discharged": 2,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_priority",
+      "plan": "dispatch_for_deadline",
+      "commands": [
+        [],
+        [
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 3
+          }
+        ],
+        [
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 1
+          }
+        ]
+      ],
+      "expect": {
+        "won": true,
+        "served": {
+          "hall": [
+            3,
+            2,
+            3
+          ],
+          "pump": [
+            2,
+            3,
+            2
+          ]
+        },
+        "loss": 3,
+        "actions": 2,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_priority",
+      "plan": "cut_hall_at_deadline",
+      "commands": [
+        [],
+        [
+          {
+            "kind": "switch",
+            "id": "hall_line",
+            "value": false
+          }
+        ],
+        [
+          {
+            "kind": "switch",
+            "id": "hall_line",
+            "value": true
+          }
+        ]
+      ],
+      "expect": {
+        "won": false,
+        "served": {
+          "hall": [
+            3,
+            0,
+            3
+          ],
+          "pump": [
+            2,
+            3,
+            2
+          ]
+        },
+        "loss": 5,
+        "actions": 2,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_priority",
+      "plan": "highest_priority_forever",
+      "commands": [
+        [
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 3
+          }
+        ],
+        [],
+        []
+      ],
+      "expect": {
+        "won": false,
+        "served": {
+          "hall": [
+            2,
+            2,
+            2
+          ],
+          "pump": [
+            3,
+            3,
+            3
+          ]
+        },
+        "loss": 3,
+        "actions": 1,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_section",
+      "plan": "isolate_then_supply_lab",
+      "commands": [
+        [
+          {
+            "kind": "switch",
+            "id": "section",
+            "value": false
+          },
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "switch",
+            "id": "bypass",
+            "value": true
+          },
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ]
+      ],
+      "expect": {
+        "won": true,
+        "served": {
+          "clinic": [
+            0,
+            2
+          ],
+          "lab": [
+            0,
+            1
+          ],
+          "workshop": [
+            0,
+            2
+          ]
+        },
+        "loss": 2,
+        "actions": 4,
+        "charged": 2,
+        "discharged": 2,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_section",
+      "plan": "bypass_then_supply_shop",
+      "commands": [
+        [
+          {
+            "kind": "switch",
+            "id": "bypass",
+            "value": true
+          },
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ]
+      ],
+      "expect": {
+        "won": true,
+        "served": {
+          "clinic": [
+            0,
+            2
+          ],
+          "lab": [
+            0,
+            0
+          ],
+          "workshop": [
+            2,
+            2
+          ]
+        },
+        "loss": 1,
+        "actions": 3,
+        "charged": 1,
+        "discharged": 1,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_section",
+      "plan": "bypass_without_storage",
+      "commands": [
+        [
+          {
+            "kind": "switch",
+            "id": "bypass",
+            "value": true
+          }
+        ],
+        []
+      ],
+      "expect": {
+        "won": false,
+        "served": {
+          "clinic": [
+            0,
+            1
+          ],
+          "lab": [
+            0,
+            0
+          ],
+          "workshop": [
+            2,
+            2
+          ]
+        },
+        "loss": 2,
+        "actions": 1,
+        "charged": 0,
+        "discharged": 0,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_final",
+      "plan": "save_lab",
+      "commands": [
+        [
+          {
+            "kind": "switch",
+            "id": "hall_extra",
+            "value": false
+          },
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 4
+          },
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ],
+        [
+          {
+            "kind": "switch",
+            "id": "hall_extra",
+            "value": true
+          },
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 1
+          }
+        ]
+      ],
+      "expect": {
+        "won": true,
+        "served": {
+          "clinic": [
+            1,
+            2,
+            1
+          ],
+          "lab": [
+            0,
+            1,
+            0
+          ],
+          "hall": [
+            2,
+            2,
+            3
+          ],
+          "pump": [
+            0,
+            3,
+            2
+          ]
+        },
+        "loss": 3,
+        "actions": 6,
+        "charged": 2,
+        "discharged": 2,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_final",
+      "plan": "save_hall",
+      "commands": [
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 4
+          },
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ],
+        [
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 1
+          }
+        ]
+      ],
+      "expect": {
+        "won": true,
+        "served": {
+          "clinic": [
+            1,
+            2,
+            1
+          ],
+          "lab": [
+            0,
+            0,
+            0
+          ],
+          "hall": [
+            3,
+            2,
+            3
+          ],
+          "pump": [
+            0,
+            3,
+            2
+          ]
+        },
+        "loss": 3,
+        "actions": 4,
+        "charged": 1,
+        "discharged": 1,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_final",
+      "plan": "reserve_but_never_reprioritize",
+      "commands": [
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ],
+        []
+      ],
+      "expect": {
+        "won": false,
+        "served": {
+          "clinic": [
+            1,
+            2,
+            1
+          ],
+          "lab": [
+            0,
+            0,
+            0
+          ],
+          "hall": [
+            3,
+            3,
+            3
+          ],
+          "pump": [
+            0,
+            2,
+            2
+          ]
+        },
+        "loss": 3,
+        "actions": 2,
+        "charged": 1,
+        "discharged": 1,
+        "held": 0
+      }
+    },
+    {
+      "scenario": "depot_final",
+      "plan": "prioritize_without_undo",
+      "commands": [
+        [
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "charge"
+          }
+        ],
+        [
+          {
+            "kind": "priority",
+            "id": "pump",
+            "value": 4
+          },
+          {
+            "kind": "buffer",
+            "id": "clinic",
+            "value": "discharge"
+          }
+        ],
+        []
+      ],
+      "expect": {
+        "won": false,
+        "served": {
+          "clinic": [
+            1,
+            2,
+            1
+          ],
+          "lab": [
+            0,
+            0,
+            0
+          ],
+          "hall": [
+            3,
+            2,
+            2
+          ],
+          "pump": [
+            0,
+            3,
+            3
+          ]
+        },
+        "loss": 3,
+        "actions": 3,
+        "charged": 1,
+        "discharged": 1,
+        "held": 0
+      }
+    }
+  ],
+  "shortcuts": [
+    {
+      "scenario": "depot_priority",
+      "policy": "switch_only",
+      "max_wins": 0,
+      "states": 64
+    }
+  ]
+}

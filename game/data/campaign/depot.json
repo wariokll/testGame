@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "depot_v1",
+  "title": "Депо",
+  "scenarios": [
+    "depot_reserve",
+    "depot_priority",
+    "depot_section",
+    "depot_final"
+  ]
+}

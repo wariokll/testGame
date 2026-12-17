@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+run_root="$(mktemp -d "${TMPDIR:-/tmp}/testgame-ci.XXXXXXXX")"
+trap 'rm -rf -- "$run_root"' EXIT
+export XDG_CACHE_HOME="$run_root/cache" XDG_DATA_HOME="$run_root/data" XDG_CONFIG_HOME="$run_root/config"
+mkdir -p "$XDG_CACHE_HOME/fontconfig" "$XDG_DATA_HOME" "$XDG_CONFIG_HOME"
+export FC_CACHEDIR="$XDG_CACHE_HOME/fontconfig"
+godot="${GODOT_BIN:-godot}"
+"$godot" --headless --path "$root/game" --editor --import --quit
+"$godot" --headless --path "$root/game" --script "$root/tests/smoke.gd"

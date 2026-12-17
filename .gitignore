@@ -1,0 +1,14 @@
+.godot/
+*.translation
+.godot/mono/
+.import/
+export_credentials.cfg
+*.keystore
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+__pycache__/
+build/*
+!build/.gitkeep

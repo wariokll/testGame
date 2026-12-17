@@ -1,0 +1,9 @@
+{
+  "schema_version": 1,
+  "id": "canals_outage_trial_v1",
+  "title": "Ремонтный рейс",
+  "scenarios": [
+    "canals_outage_reserve",
+    "canals_outage_orders"
+  ]
+}

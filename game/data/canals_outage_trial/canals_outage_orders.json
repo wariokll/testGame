@@ -1,0 +1,201 @@
+{
+  "schema_version": 1,
+  "id": "canals_outage_orders",
+  "title": "Перевалка заказов",
+  "briefing": "Три радиальные ветви питаются через ввод на 3 ед. Мельница даёт 2 ед. в сменах 2 и 4, в финале — 1. Её боковые вводы изначально отключены. Рынку нужно 9 ед. за весь рейс и 2 в финале. Архив и шлюз проверяют только указанные окна; раннюю поставку рынку можно наверстать.",
+  "horizon": 6,
+  "positions": {
+    "plant": [
+      0.02,
+      0.48
+    ],
+    "hub": [
+      0.45,
+      0.45
+    ],
+    "market": [
+      0.51,
+      0.94
+    ],
+    "archive": [
+      0.98,
+      0.05
+    ],
+    "pump": [
+      0.98,
+      0.49
+    ],
+    "mill": [
+      0.98,
+      0.94
+    ]
+  },
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 3
+    },
+    {
+      "id": "hub",
+      "label": "Развязка"
+    },
+    {
+      "id": "market",
+      "label": "Рынок",
+      "demand": 2,
+      "priority": 1
+    },
+    {
+      "id": "archive",
+      "label": "Архив",
+      "demand": 2,
+      "priority": 2
+    },
+    {
+      "id": "pump",
+      "label": "Шлюз",
+      "demand": 2,
+      "priority": 1
+    },
+    {
+      "id": "mill",
+      "label": "Мельница"
+    }
+  ],
+  "links": [
+    {
+      "id": "trunk",
+      "label": "Главный ввод",
+      "a": "plant",
+      "b": "hub",
+      "capacity": 3,
+      "open": true
+    },
+    {
+      "id": "market_feed",
+      "label": "Ветка рынка",
+      "a": "hub",
+      "b": "market",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "archive_feed",
+      "label": "Ветка архива",
+      "a": "hub",
+      "b": "archive",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "pump_feed",
+      "label": "Ветка шлюза",
+      "a": "hub",
+      "b": "pump",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "market_alt",
+      "label": "Боковой ввод рынка",
+      "a": "mill",
+      "b": "market",
+      "capacity": 2,
+      "open": false
+    },
+    {
+      "id": "archive_alt",
+      "label": "Боковой ввод архива",
+      "a": "mill",
+      "b": "archive",
+      "capacity": 2,
+      "open": false
+    }
+  ],
+  "timeline": [
+    {
+      "turn": 2,
+      "kind": "supply",
+      "id": "mill",
+      "value": 2
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "pump",
+      "value": 0
+    },
+    {
+      "turn": 3,
+      "kind": "supply",
+      "id": "mill",
+      "value": 0
+    },
+    {
+      "turn": 3,
+      "kind": "demand",
+      "id": "pump",
+      "value": 2
+    },
+    {
+      "turn": 4,
+      "kind": "supply",
+      "id": "mill",
+      "value": 2
+    },
+    {
+      "turn": 5,
+      "kind": "supply",
+      "id": "mill",
+      "value": 0
+    },
+    {
+      "turn": 6,
+      "kind": "supply",
+      "id": "mill",
+      "value": 1
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "archive",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "pump",
+      "turn": 3,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "archive",
+      "turn": 5,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "pump",
+      "turn": 6,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "market",
+      "turn": 6,
+      "min": 2
+    },
+    {
+      "kind": "served_total",
+      "node": "market",
+      "min": 9
+    },
+    {
+      "kind": "unserved_total",
+      "max": 12
+    }
+  ]
+}

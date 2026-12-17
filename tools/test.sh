@@ -14,3 +14,4 @@ godot="${GODOT_BIN:-godot}"
 "$godot" --headless --path "$root/game" --script "$root/tests/scenario_replays.gd"
 "$godot" --headless --path "$root/game" --script res://ui/dispatch_smoke.gd
 "$godot" --headless --path "$root/game" --script res://ui/dispatch_contract_smoke.gd
+"$godot" --headless --path "$root/game" --script res://ui/slice_launcher_smoke.gd

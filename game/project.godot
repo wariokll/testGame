@@ -2,6 +2,7 @@ config_version=5
 
 [application]
 config/name="testGame"
+run/main_scene="res://ui/slice_launcher.tscn"
 
 [rendering]
 renderer/rendering_method="gl_compatibility"

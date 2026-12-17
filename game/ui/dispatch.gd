@@ -25,6 +25,8 @@ var draft: Array = []
 var projected: Dictionary = {}
 var outcome := {"status":"active","reason":""}
 var summary := ""
+var last_events: Array = []
+var window_witnesses := {}
 var commands_locked := false
 var options: Array = []
 var names: Dictionary = {}
@@ -34,6 +36,9 @@ var body_scroll: ScrollContainer
 var dock_row: BoxContainer
 var dock_heading: Label
 var dock_summary: Label
+var dock_evidence: Label
+var dock_confirmed: Label
+var dock_total: Label
 var title_label: Label
 var kicker: Label
 var brief: Label
@@ -80,7 +85,9 @@ func restore_checkpoint(checkpoint: Dictionary) -> void:
 	outcome = checkpoint.outcome.duplicate(true)
 	draft.clear()
 	projected.clear()
-	summary = _result_text({"state":state,"events":checkpoint.events},outcome,_served_at_alerts(history)) if state.turn > 0 else ""
+	window_witnesses.clear()
+	_remember_events(checkpoint.events)
+	summary = _result_text({"state":state,"events":last_events},outcome,_served_at_alerts([state])) if int(state.get("turn",0)) > 0 else ""
 	_refresh()
 
 func set_commands_locked(value: bool) -> void:
@@ -113,6 +120,8 @@ func _reset_contract() -> void:
 	draft.clear()
 	projected.clear()
 	summary = ""
+	last_events.clear()
+	window_witnesses.clear()
 	outcome = {"status":"active","reason":""}
 	if state.is_empty():
 		outcome = {"status":"lost","reason":"Сценарий не принят: описание сети не прошло проверку."}
@@ -263,15 +272,32 @@ func _build_ui() -> void:
 	dock_heading.clip_text = true
 	dock_heading.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	dock_summary = _label(immediate,"",13,INK,true)
-	dock_summary.max_lines_visible = 2
+	dock_summary.max_lines_visible = 1
 	dock_summary.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	dock_summary.custom_minimum_size.y = 41
+	dock_summary.custom_minimum_size.y = 21
+	dock_evidence = _dock_line(immediate,INK)
+	var side := _v(dock_row,2)
+	side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var context := HBoxContainer.new()
+	context.add_theme_constant_override("separation",6)
+	side.add_child(context)
+	dock_confirmed = _dock_line(context,GOLD)
+	dock_total = _dock_line(context,DIM)
+	for label in [dock_confirmed,dock_total]:
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var buttons := HBoxContainer.new()
 	buttons.alignment = BoxContainer.ALIGNMENT_END
-	buttons.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dock_row.add_child(buttons)
+	side.add_child(buttons)
 	preview_button = _button(buttons,"Предпросмотр",preview_turn)
 	commit_button = _button(buttons,"Подтвердить ход",confirm_turn,true)
+
+# Reserve the rows even when empty, so previews do not move the controls.
+func _dock_line(parent: Control, color: Color) -> Label:
+	var line := _label(parent,"",12,color)
+	line.clip_text = true
+	line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	line.custom_minimum_size.y = 16
+	return line
 
 func _restart_local() -> void:
 	if not commands_locked and not presentation.get("external_restart",false):
@@ -343,7 +369,8 @@ func confirm_turn() -> void:
 	state = actual.state
 	history.append(state.duplicate(true))
 	outcome = _evaluate(history)
-	summary = _result_text(actual,outcome,_served_at_alerts(history))
+	_remember_events(actual.events)
+	summary = _result_text(actual,outcome,_served_at_alerts([state]))
 	draft.clear()
 	projected.clear()
 	_refresh()
@@ -387,25 +414,128 @@ func _evaluate(trail: Array) -> Dictionary:
 		return evaluator.evaluate(spec, trail)
 	return {"status":"lost","reason":"Проверка целей контракта недоступна."}
 
-## Only an exact served_at checkpoint in an observed snapshot can be
-## called missed here. This neither scores the mission nor guesses at plans
-## for future turns / aggregate thresholds.
-func _served_at_alerts(trail: Array) -> PackedStringArray:
-	var alerts := PackedStringArray()
+# Only an observed exact window can be missed; forecasts never make a
+# tentative shortage a confirmed result, nor prove future infeasibility.
+func _window_misses(trail: Array) -> Array[Dictionary]:
+	var missed: Array[Dictionary] = []
 	var goals = spec.get("objectives",[])
 	if typeof(goals) != TYPE_ARRAY:
-		return alerts
+		return missed
+	var observed := {}
+	for snapshot in trail:
+		if int(snapshot.get("turn",0)) > 0:
+			observed[int(snapshot.turn)] = snapshot.nodes
 	for goal in goals:
 		if typeof(goal) != TYPE_DICTIONARY or goal.get("kind") != "served_at":
 			continue
-		for snapshot in trail:
-			if snapshot.turn == int(goal.get("turn",0)) and snapshot.turn > 0 and snapshot.nodes.has(goal.get("node","")):
-				var count: int = snapshot.nodes[goal.node].served
-				var required := int(goal.get("min",0))
-				if count < required:
-					alerts.append("Окно хода %d: %s, %d из %d ед. Подача позже не засчитывается в это окно." % [snapshot.turn,_name(goal.node),count,required])
-				break
+		var turn := int(goal.get("turn",0))
+		var id: String = goal.get("node","")
+		var nodes: Dictionary = observed.get(turn,{})
+		if nodes.has(id) and int(nodes[id].served) < int(goal.get("min",0)):
+			missed.append({"turn":turn,"id":id,"served":int(nodes[id].served),"min":int(goal.min)})
+	return missed
+
+func _window_text(miss: Dictionary) -> String:
+	return "Окно хода %d: %s, %d из %d ед. Подача позже не засчитывается в это окно." % [miss.turn,_name(miss.id),miss.served,miss.min]
+
+func _served_at_alerts(trail: Array) -> PackedStringArray:
+	var alerts := PackedStringArray()
+	for miss in _window_misses(trail):
+		alerts.append(_window_text(miss))
 	return alerts
+
+func _remember_events(events: Array) -> void:
+	last_events = events.duplicate(true)
+	if not _window_misses([state]).is_empty():
+		window_witnesses[int(state.turn)] = last_events
+
+func _shortage_cause(event: Dictionary) -> String:
+	var line: String = event.get("link","")
+	match event.get("cause",""):
+		"supply":
+			return "Не осталось доступной энергии."
+		"outage":
+			if not line.is_empty():
+				return "На пути обрыв: «%s»." % _name(line)
+		"switch":
+			if not line.is_empty():
+				return "На пути разомкнута связь «%s»." % _name(line)
+		"capacity":
+			if not line.is_empty():
+				return "На пути исчерпана ёмкость «%s»." % _name(line)
+	# GridSim v1 does not prove that a priority swap would serve this node.
+	# Earlier "served" events or shortage/supply alone do not prove that either.
+	return "Причина не установлена."
+
+func _shortage_for(events: Array, turn: int, id := "") -> Dictionary:
+	for event in events:
+		if event.kind == "shortage" and int(event.get("turn",0)) == turn and (id.is_empty() or event.id == id):
+			return event
+	return {}
+
+func _total_lines(projected_ok: bool, shown: Dictionary, compact := false) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var goals = spec.get("objectives",[])
+	if typeof(goals) != TYPE_ARRAY:
+		return lines
+	for goal in goals:
+		if typeof(goal) != TYPE_DICTIONARY or goal.get("kind") != "served_total":
+			continue
+		var id: String = goal.get("node","")
+		var total := 0
+		for snapshot in history:
+			if int(snapshot.get("turn",0)) > 0 and snapshot.nodes.has(id):
+				total += int(snapshot.nodes[id].served)
+		var projected_delta := int(shown.nodes[id].served) if projected_ok and shown.nodes.has(id) else 0
+		var line := ("%s: %d/%d" if compact else "%s за контракт: %d / %d ед.") % [_name(id),total,int(goal.min)]
+		if projected_ok:
+			line += (" → %d" if compact else " С планом: %d.") % (total + projected_delta)
+		lines.append(line)
+	return lines
+
+func _reported_shortage(event: Dictionary, snapshot: Dictionary) -> String:
+	var node: Dictionary = snapshot.get("nodes",{}).get(event.id,{})
+	return "Ход %d: %s, %d / %d ед. спроса." % [snapshot.turn,_name(event.id),node.get("served",0),node.get("demand",0)]
+
+func _update_evidence(shown: Dictionary, projected_ok: bool) -> void:
+	var shown_turn := int(shown.get("turn",0))
+	var exact := _window_misses([shown])
+	var events: Array = projected.events if projected_ok else last_events
+	var report_blocked := (not projected_ok and not projected.is_empty()) or summary.begins_with("Ход не принят:")
+	var cause := ""
+	var immediate := report_text.text.get_slice("\n",0)
+	if not report_blocked and not exact.is_empty():
+		immediate = _window_text(exact[0])
+		cause = _shortage_cause(_shortage_for(events,shown_turn,exact[0].id))
+	elif not report_blocked:
+		var event := _shortage_for(events,shown_turn)
+		if not event.is_empty():
+			immediate = _reported_shortage(event,shown)
+			cause = _shortage_cause(event)
+	dock_summary.text = immediate
+	dock_evidence.text = ("Если подтвердить: " if projected_ok else "Подтверждено: ") + cause if not cause.is_empty() else ""
+	dock_evidence.tooltip_text = dock_evidence.text
+	var confirmed := PackedStringArray()
+	var confirmed_misses := _window_misses(history)
+	for miss in confirmed_misses:
+		var witnessed: Array = window_witnesses.get(miss.turn,[])
+		var proof := _shortage_cause(_shortage_for(witnessed,miss.turn,miss.id))
+		confirmed.append("Подтверждённый промах, ход %d: %s, %d / %d ед. %s" % [miss.turn,_name(miss.id),miss.served,miss.min,proof])
+	dock_confirmed.text = ""
+	dock_confirmed.tooltip_text = ""
+	if not confirmed_misses.is_empty():
+		var first: Dictionary = confirmed_misses[0]
+		dock_confirmed.text = "Промах %d: %s %d/%d" % [first.turn,_name(first.id),first.served,first.min]
+	dock_confirmed.tooltip_text = "\n".join(confirmed)
+	var totals := _total_lines(projected_ok,shown)
+	var compact_totals := _total_lines(projected_ok,shown,true)
+	dock_total.text = compact_totals[0] if not compact_totals.is_empty() else ""
+	dock_total.tooltip_text = "\n".join(totals)
+	if not confirmed.is_empty():
+		report_text.text += "\n" + "\n".join(confirmed)
+	if not totals.is_empty():
+		report_text.text += "\n" + "\n".join(totals)
+	dock_summary.tooltip_text = report_text.text
 
 func _result_text(result: Dictionary, verdict: Dictionary, windows := PackedStringArray()) -> String:
 	var lines := []
@@ -424,14 +554,7 @@ func _result_text(result: Dictionary, verdict: Dictionary, windows := PackedStri
 			if not event.has("cause"):
 				lines.append(event.message)
 				continue
-			var cause := ""
-			match event.cause:
-				"supply": cause = "не осталось доступной энергии"
-				"outage": cause = "обрыв связи «%s»" % _name(event.link)
-				"switch": cause = "связь «%s» разомкнута" % _name(event.link)
-				"capacity": cause = "ёмкость связи «%s» исчерпана" % _name(event.link)
-				_: cause = event.message
-			lines.append("%s: получено %d/%d; %s." % [_name(event.id),event.served,event.demand,cause])
+			lines.append("%s %s" % [_reported_shortage(event,result.state),_shortage_cause(event)])
 	for n in result.state.nodes.values():
 		if n.demand>0 and n.served == n.demand:
 			fully_served += 1
@@ -544,7 +667,7 @@ func _refresh() -> void:
 		var candidate := history.duplicate()
 		candidate.append(projected.state)
 		var verdict := _evaluate(candidate)
-		var alerts := _served_at_alerts(candidate)
+		var alerts := _served_at_alerts([projected.state])
 		report_title.text = {"active":"ПРОГНОЗ","won":"ПРОГНОЗ: ПОБЕДА","lost":"ПРОГНОЗ: ПОРАЖЕНИЕ"}[verdict.status]
 		if verdict.status == "active" and not alerts.is_empty():
 			report_title.text = "ПРОГНОЗ: ПРОПУСК ОКНА"
@@ -557,8 +680,6 @@ func _refresh() -> void:
 		report_text.text = summary
 	else:
 		report_title.text = "ОЖИДАНИЕ ПЛАНА"
-		var alerts := _served_at_alerts(history)
-		report_text.text = "Предпросмотр покажет последствия. Ход начнётся только после подтверждения." if alerts.is_empty() else "\n".join(alerts)
+		report_text.text = "Предпросмотр покажет последствия. Ход начнётся только после подтверждения."
 	dock_heading.text = report_title.text
-	dock_summary.text = report_text.text.get_slice("\n",0)
-	dock_summary.tooltip_text = report_text.text
+	_update_evidence(shown,projected_ok)

@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "id": "relief_signal",
+  "title": "1. Один пропущенный сигнал",
+  "briefing": "До конца эвакуации посту нужна 1 единица за смену. Одну недопоставку бригада примет, но в третью смену сигнал обязателен. Основная линия на ремонте: в смену 2 вернут пропускную способность 1. Обход отключён, но пропускает 2. Генератор даст по 2 в сменах 1 и 2, а в смену 3 остановится. На посту есть пустой накопитель на 1.",
+  "horizon": 3,
+  "positions": {
+    "plant": [
+      0.05,
+      0.65
+    ],
+    "relay": [
+      0.5,
+      0.12
+    ],
+    "signal": [
+      0.95,
+      0.65
+    ]
+  },
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 2
+    },
+    {
+      "id": "relay",
+      "label": "Резервный ввод"
+    },
+    {
+      "id": "signal",
+      "label": "Сигнальный пост",
+      "demand": 1,
+      "buffer_capacity": 1
+    }
+  ],
+  "links": [
+    {
+      "id": "main",
+      "label": "Основная линия",
+      "a": "plant",
+      "b": "signal",
+      "capacity": 0,
+      "open": true
+    },
+    {
+      "id": "bypass",
+      "label": "Обход",
+      "a": "plant",
+      "b": "relay",
+      "capacity": 2,
+      "open": false
+    },
+    {
+      "id": "feeder",
+      "label": "Линия поста",
+      "a": "relay",
+      "b": "signal",
+      "capacity": 2,
+      "open": true
+    }
+  ],
+  "timeline": [
+    {
+      "turn": 2,
+      "kind": "capacity",
+      "id": "main",
+      "value": 1
+    },
+    {
+      "turn": 3,
+      "kind": "supply",
+      "id": "plant",
+      "value": 0
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "signal",
+      "turn": 3,
+      "min": 1
+    },
+    {
+      "kind": "unserved_total",
+      "max": 1
+    }
+  ]
+}

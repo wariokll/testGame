@@ -1,0 +1,225 @@
+{
+  "schema_version": 1,
+  "id": "relief_pump",
+  "title": "3. Пересменка",
+  "briefing": "В смену 2 пропадёт линия клиники: ей нужны 2, местный генератор даст 1. В остальные смены клинике достаточно 1. Насос включится во вторую смену, но все 3 единицы ему обязательны в третью. Залу нужны не меньше 2 в сменах 1–3, все 3 в четвёртой и 11 суммарно. Допустимая недопоставка — 4; лаборатория не входит в заказ.",
+  "horizon": 4,
+  "positions": {
+    "plant": [
+      0.0,
+      0.5
+    ],
+    "clinic": [
+      0.47,
+      0.42
+    ],
+    "lab": [
+      1.0,
+      0.37
+    ],
+    "hall": [
+      1.0,
+      0.76
+    ],
+    "hall_relay": [
+      0.42,
+      0.99
+    ],
+    "pump": [
+      0.8,
+      0.02
+    ]
+  },
+  "nodes": [
+    {
+      "id": "plant",
+      "label": "Генератор",
+      "supply": 5
+    },
+    {
+      "id": "clinic",
+      "label": "Клиника",
+      "demand": 1,
+      "priority": 3,
+      "buffer_capacity": 2
+    },
+    {
+      "id": "lab",
+      "label": "Лаборатория"
+    },
+    {
+      "id": "hall",
+      "label": "Зал",
+      "demand": 3,
+      "priority": 2
+    },
+    {
+      "id": "hall_relay",
+      "label": "Ввод зала"
+    },
+    {
+      "id": "pump",
+      "label": "Насос",
+      "priority": 1
+    }
+  ],
+  "links": [
+    {
+      "id": "clinic_line",
+      "label": "Линия клиники",
+      "a": "plant",
+      "b": "clinic",
+      "capacity": 3,
+      "open": true
+    },
+    {
+      "id": "lab_link",
+      "label": "Линия лаборатории",
+      "a": "clinic",
+      "b": "lab",
+      "capacity": 1,
+      "open": true
+    },
+    {
+      "id": "hall_base",
+      "label": "Основная линия зала",
+      "a": "plant",
+      "b": "hall",
+      "capacity": 2,
+      "open": true
+    },
+    {
+      "id": "hall_extra",
+      "label": "Доп. линия зала",
+      "a": "plant",
+      "b": "hall_relay",
+      "capacity": 1,
+      "open": true
+    },
+    {
+      "id": "hall_feeder",
+      "label": "Ответвление зала",
+      "a": "hall_relay",
+      "b": "hall",
+      "capacity": 1,
+      "open": true
+    },
+    {
+      "id": "pump_line",
+      "label": "Линия насоса",
+      "a": "plant",
+      "b": "pump",
+      "capacity": 3,
+      "open": true
+    }
+  ],
+  "timeline": [
+    {
+      "turn": 2,
+      "kind": "capacity",
+      "id": "clinic_line",
+      "value": 0
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 2
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "lab",
+      "value": 1
+    },
+    {
+      "turn": 2,
+      "kind": "demand",
+      "id": "pump",
+      "value": 3
+    },
+    {
+      "turn": 2,
+      "kind": "supply",
+      "id": "clinic",
+      "value": 1
+    },
+    {
+      "turn": 3,
+      "kind": "demand",
+      "id": "clinic",
+      "value": 1
+    },
+    {
+      "turn": 3,
+      "kind": "demand",
+      "id": "lab",
+      "value": 0
+    }
+  ],
+  "objectives": [
+    {
+      "kind": "served_at",
+      "node": "hall",
+      "turn": 1,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "hall",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "hall",
+      "turn": 3,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "hall",
+      "turn": 4,
+      "min": 3
+    },
+    {
+      "kind": "served_total",
+      "node": "hall",
+      "min": 11
+    },
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 1,
+      "min": 1
+    },
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 2,
+      "min": 2
+    },
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 3,
+      "min": 1
+    },
+    {
+      "kind": "served_at",
+      "node": "clinic",
+      "turn": 4,
+      "min": 1
+    },
+    {
+      "kind": "served_at",
+      "node": "pump",
+      "turn": 3,
+      "min": 3
+    },
+    {
+      "kind": "unserved_total",
+      "max": 4
+    }
+  ]
+}
